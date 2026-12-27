@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CF NEXUS — Analytics & Settings</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
+  <link rel="stylesheet" href="css/theme-tokens.css" />
+  <link rel="stylesheet" href="css/nexus-ui.css" />
+  <link rel="stylesheet" href="css/app-pages.css" />
+</head>
+<body>
+  <div class="cfn-shell">
+    <header class="cfn-topbar">
+      <div class="cfn-brand">
+        <img src="icons/icon-32.png" alt="CF NEXUS" />
+        <div>
+          <div class="cfn-brand-name">CF NEXUS</div>
+          <div class="cfn-brand-tag">Codeforces, evolved.</div>
+        </div>
+        <span class="cfn-badge cfn-hidden" id="dash-handle-badge"></span>
+      </div>
+
+      <nav class="cfn-segmented" aria-label="Dashboard sections">
+        <button type="button" class="cfn-seg-btn is-active" data-dash-tab="warroom">WARROOM</button>
+        <button type="button" class="cfn-seg-btn" data-dash-tab="compare">COMPARE</button>
+        <button type="button" class="cfn-seg-btn" data-dash-tab="streak">STREAK</button>
+        <button type="button" class="cfn-seg-btn" data-dash-tab="calendar">CALENDAR</button>
+        <button type="button" class="cfn-seg-btn" data-dash-tab="settings">SETTINGS</button>
+      </nav>
+
+      <div class="cfn-toolbar">
+        <div class="cfn-segmented" role="group" aria-label="Quick Theme">
+          <button type="button" class="cfn-seg-btn" data-dash-theme="dark">Dark</button>
+          <button type="button" class="cfn-seg-btn" data-dash-theme="light">Light</button>
+          <button type="button" class="cfn-seg-btn" data-dash-theme="system">System</button>
+        </div>
+        <button class="cfn-btn cfn-btn-sm" id="dash-refresh-btn" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <div id="dash-status" class="cfn-hidden"></div>
+    <main id="dash-main"></main>
+  </div>
+
+  <div class="cfn-tooltip cfn-hidden" id="dash-tooltip"></div>
+  <script type="module" src="js/dashboard.js"></script>
+</body>
+</html>

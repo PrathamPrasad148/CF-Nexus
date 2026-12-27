@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to **CF Nexus** are documented in this file.
+
+## [1.0.0] - 2026-12-28
+
+First complete public release of **CF Nexus** (`https://github.com/PrathamPrasad148/CF-Nexus`).
+
+### Features & Architecture
+- **Theme Engine & Global Redesign (`theme-tokens.css`, `cf-redesign.css`, `theme.js`, `boot.js`)**:
+  - Three-state theme mode (`Dark`, `Light`, `System`) with instant cross-tab sync via `chrome.storage.local` and zero-flash `document_start` boot mirroring.
+  - Pure CSS-variable design system with curated accent presets (`Emerald`, `Teal`, `Cyan`, `Amber`).
+  - Preserves the official Codeforces logo colors and aspect ratio across Dark and Light modes without distortive `invert()` filters.
+  - Dark-mode readability fixes for sample input/output blocks, `Copy` controls, MathJax equations, targeted TeX formula/diagram image classification via `MutationObserver`, code blocks, tables, alerts, and user rank badges.
+- **Notification Chamber Styling (`cf-redesign.css`)**:
+  - Complete CSS-token styling across Dark and Light modes for `.header-bell`, `.bell-details` dropdown drawer, unread vs. read rows, hover/focus-within states, timestamps, empty-folder state, action buttons, footer link, and `/notifications` page items, while keeping `.bell-details__proto` hidden and clamping drawer bounds inside the viewport.
+- **Rating Graphs (`charts.js`, `analytics.js`, `nexus-ui.css`)**:
+  - Contest **Rating History** graph featuring summary strip (`Latest`, `Peak`, `Net`, `Contests`), left/bottom axes, dashed rank-tier guidelines with tier labels, vertical hover scrub guide, accessible `tabindex="0"` focus tooltips, and multi-user compare legend.
+  - **Problem Ratings** bar chart with summary strip (`Range`, `Median`, `Average`, `Peak`, `Unrated`), top-capped tier bars, baseline rank-tier track, focus tooltips, sibling dimming, and **Solved by Rating** scaling that excludes unrated overflow skew from rated bars.
+  - **Tags Solved** interactive SVG doughnut chart with sorted scrollable legend and weak-tag mastery filtering.
+- **Problem Grids (`charts.js`, `streak.js`, `problemset-enhancer.js`, `cf-redesign.css`)**:
+  - GitHub-style **365-Day Activity Heatmap** with high-contrast 5-tier Dark/Light emerald progression, bounded compact calendar proportions, aligned month/weekday labels, `Less ... More` legend, non-clipped focal hover/keyboard tooltips, and native Codeforces SVG heatmap Dark Mode styling.
+  - Codeforces **Problemset Grid Explorer** with flex row actions (`AC` / `Tried` / bookmarks), wider `Min rating` / `Max rating` inputs, comfortable cell padding, rating/tag/status filters, sorting, personal lists, weak-tag recommendations, and responsive table scrolling.
+- **Interactive Contest & Activity Calendar (`calendar.js`, `contest-enhancer.js`, `dashboard.js`, `cf-redesign.css`)**:
+  - Full monthly 7×6 Calendar mounted on `https://codeforces.com/calendar`, expandable inside `/contests`, and integrated as the `CALENDAR` tab in the extension Dashboard.
+  - Supports month/year/filter dropdowns, `<` / `Today` / `>` navigation, clickable adjacent prev/next month dates, today & selected date states, contest phase badges & daily solved indicators, tooltips, and accessible Day Detail popovers (`Escape` / Close / outside click).
+  - Tokenized Dark & Light CSS coverage for jQuery UI Datepicker (`.ui-datepicker`), FullCalendar (`.fc`), and `.CalendarPage_calendar`.
+- **Popup, Floating Panel, Problem Pages & Background Engine**:
+  - Draggable, collapsible Floating Panel with resize viewport clamping, upfront handle validation, and Retry / Change Handle recovery.
+  - Problem statement enhancer with width/font controls, sample copy buttons, spoiler tag toggle, auto-saved local notes, timer, related problems, and `Prev / Next` navigation (including split indices like `G1`/`G2`).
+  - Rate-limited Codeforces API background service worker (`user.info`, `user.rating`, `user.status`, `problemset.problems`, `contest.list`) with request deduplication and quota-safe TTL caching.
+- **Packaging**:
+  - Clean installable release ZIP `CF-Nexus-v1.0.0.zip` extracting to `CF-Nexus/manifest.json`.

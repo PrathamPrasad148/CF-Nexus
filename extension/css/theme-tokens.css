@@ -1,0 +1,121 @@
+/* CF NEXUS Centralized Theme Tokens (Dark & Light + Accent Presets) */
+
+:root,
+html[data-cfn-resolved-theme="dark"] {
+  --cfn-bg-main: #0B100E;
+  --cfn-bg-secondary: #111A15;
+  --cfn-bg-card: #15221A;
+  --cfn-bg-elevated: #1A2B21;
+  --cfn-bg-input: #0D1410;
+  --cfn-border: #263B2E;
+  --cfn-border-subtle: rgba(54, 217, 139, 0.16);
+  --cfn-accent: #36D98B;
+  --cfn-accent-secondary: #82E6B0;
+  --cfn-accent-soft: rgba(54, 217, 139, 0.14);
+  --cfn-text-main: #E5F0E8;
+  --cfn-text-muted: #91A497;
+  --cfn-text-inverse: #06140D;
+
+  --cfn-danger: #F87171;
+  --cfn-danger-soft: rgba(248, 113, 113, 0.14);
+  --cfn-warn: #FBBF24;
+  --cfn-warn-soft: rgba(251, 191, 36, 0.14);
+  --cfn-info: #38BDF8;
+  --cfn-info-soft: rgba(56, 189, 248, 0.14);
+
+  --cfn-heat-0: #222D28;
+  --cfn-heat-1: #1F5D40;
+  --cfn-heat-2: #288559;
+  --cfn-heat-3: #32B275;
+  --cfn-heat-4: #46D68E;
+  --cfn-heat-border-0: rgba(163, 184, 173, 0.24);
+  --cfn-heat-border-active: rgba(255, 255, 255, 0.14);
+
+  --cfn-tooltip-bg: #141917;
+  --cfn-tooltip-border: #2B3630;
+  --cfn-tooltip-text: #F4F7F5;
+  --cfn-tooltip-muted: #9BA8A0;
+  --cfn-tooltip-shadow: 0 6px 18px rgba(0, 0, 0, 0.44);
+  --cfn-line-stripe: rgba(255, 255, 255, 0.03);
+
+  --cfn-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --cfn-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.62);
+
+  --cfn-font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --cfn-font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+html[data-cfn-resolved-theme="light"] {
+  --cfn-bg-main: #F5F8F6;
+  --cfn-bg-secondary: #FFFFFF;
+  --cfn-bg-card: #FFFFFF;
+  --cfn-bg-elevated: #EDF3EF;
+  --cfn-bg-input: #FFFFFF;
+  --cfn-border: #DCE7DF;
+  --cfn-border-subtle: rgba(19, 139, 85, 0.16);
+  --cfn-accent: #138B55;
+  --cfn-accent-secondary: #267A50;
+  --cfn-accent-soft: rgba(19, 139, 85, 0.11);
+  --cfn-text-main: #17251C;
+  --cfn-text-muted: #68786D;
+  --cfn-text-inverse: #FFFFFF;
+
+  --cfn-danger: #DC2626;
+  --cfn-danger-soft: rgba(220, 38, 38, 0.1);
+  --cfn-warn: #D97706;
+  --cfn-warn-soft: rgba(217, 119, 6, 0.11);
+  --cfn-info: #0284C7;
+  --cfn-info-soft: rgba(2, 132, 199, 0.1);
+
+  --cfn-heat-0: #E7EFEA;
+  --cfn-heat-1: #ACE2C4;
+  --cfn-heat-2: #5EC28D;
+  --cfn-heat-3: #279E63;
+  --cfn-heat-4: #147547;
+  --cfn-heat-border-0: rgba(23, 37, 28, 0.13);
+  --cfn-heat-border-active: rgba(23, 37, 28, 0.14);
+
+  --cfn-tooltip-bg: #FFFFFF;
+  --cfn-tooltip-border: #DCE7DF;
+  --cfn-tooltip-text: #17251C;
+  --cfn-tooltip-muted: #68786D;
+  --cfn-tooltip-shadow: 0 6px 16px rgba(23, 37, 28, 0.12);
+  --cfn-line-stripe: rgba(23, 37, 28, 0.03);
+
+  --cfn-shadow-sm: 0 2px 10px rgba(23, 37, 28, 0.06);
+  --cfn-shadow-lg: 0 18px 42px rgba(23, 37, 28, 0.14);
+}
+
+/* Curated Accent Presets */
+html[data-cfn-resolved-theme="dark"][data-cfn-accent="teal"] {
+  --cfn-accent: #2DD4BF;
+  --cfn-accent-secondary: #5EEAD4;
+  --cfn-accent-soft: rgba(45, 212, 191, 0.14);
+}
+html[data-cfn-resolved-theme="light"][data-cfn-accent="teal"] {
+  --cfn-accent: #0F766E;
+  --cfn-accent-secondary: #115E59;
+  --cfn-accent-soft: rgba(15, 118, 110, 0.11);
+}
+
+html[data-cfn-resolved-theme="dark"][data-cfn-accent="cyan"] {
+  --cfn-accent: #38BDF8;
+  --cfn-accent-secondary: #7DD3FC;
+  --cfn-accent-soft: rgba(56, 189, 248, 0.14);
+}
+html[data-cfn-resolved-theme="light"][data-cfn-accent="cyan"] {
+  --cfn-accent: #0369A1;
+  --cfn-accent-secondary: #075985;
+  --cfn-accent-soft: rgba(3, 105, 161, 0.11);
+}
+
+html[data-cfn-resolved-theme="dark"][data-cfn-accent="amber"] {
+  --cfn-accent: #FBBF24;
+  --cfn-accent-secondary: #FDE68A;
+  --cfn-accent-soft: rgba(251, 191, 36, 0.15);
+}
+html[data-cfn-resolved-theme="light"][data-cfn-accent="amber"] {
+  --cfn-accent: #B45309;
+  --cfn-accent-secondary: #92400E;
+  --cfn-accent-soft: rgba(180, 83, 9, 0.11);
+}

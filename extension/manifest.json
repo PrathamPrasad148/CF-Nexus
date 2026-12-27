@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "CF NEXUS",
+  "short_name": "CF NEXUS",
+  "version": "1.0.0",
+  "description": "Codeforces, evolved. Theme engine, Warroom analytics, Streak heatmap, problemset & contest enhancements directly inside Codeforces.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://codeforces.com/*"
+  ],
+  "background": {
+    "service_worker": "js/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "CF NEXUS — Codeforces, evolved.",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "options_page": "dashboard.html",
+  "content_scripts": [
+    {
+      "matches": ["https://codeforces.com/*"],
+      "css": [
+        "css/theme-tokens.css",
+        "css/cf-redesign.css",
+        "css/nexus-ui.css"
+      ],
+      "js": ["js/content/boot.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://codeforces.com/*"],
+      "js": ["js/content/loader.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "js/*",
+        "css/*",
+        "icons/*"
+      ],
+      "matches": ["https://codeforces.com/*"]
+    }
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  }
+}

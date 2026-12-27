@@ -1,0 +1,1123 @@
+/* CF NEXUS Global Codeforces Redesign — Pure CSS Variable Theme Engine (No invert filters) */
+
+html[data-cfn-redesign="true"],
+html[data-cfn-redesign="true"] body {
+  background-color: var(--cfn-bg-main) !important;
+  background-image: none !important;
+  color: var(--cfn-text-main) !important;
+  font-family: var(--cfn-font-sans) !important;
+}
+
+/* Links */
+html[data-cfn-redesign="true"] a {
+  color: var(--cfn-accent);
+}
+html[data-cfn-redesign="true"] a:hover {
+  color: var(--cfn-accent-secondary);
+}
+
+/* Header & Navigation */
+html[data-cfn-redesign="true"] #header {
+  background: transparent !important;
+  border-bottom: 1px solid var(--cfn-border);
+  padding-bottom: 10px;
+  overflow: visible !important;
+}
+
+html[data-cfn-redesign="true"] #header .lang-chooser,
+html[data-cfn-redesign="true"] #header .header-bell {
+  color: var(--cfn-text-muted);
+  overflow: visible !important;
+}
+
+/* Notification Chamber (.header-bell / .bell-details / /notifications) — Dark & Light Tokenized */
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header .header-bell__img,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header .header-bell__img-active {
+  filter: invert(0.92) hue-rotate(180deg) !important;
+}
+
+html[data-cfn-redesign="true"] #header .header-bell:hover,
+html[data-cfn-redesign="true"] #header .header-bell:focus-visible {
+  color: var(--cfn-accent) !important;
+  outline: none;
+}
+
+html[data-cfn-redesign="true"] #header .bell-details,
+html[data-cfn-redesign="true"] .bell-details,
+html[data-cfn-redesign="true"] .bell-details.sidebar-bell,
+html[data-cfn-redesign="true"] #bell-details {
+  background-color: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--cfn-shadow-lg) !important;
+  z-index: 2147483000 !important;
+  max-width: calc(100vw - 24px) !important;
+  overflow-x: hidden !important;
+  scrollbar-color: var(--cfn-border) var(--cfn-bg-secondary);
+}
+
+html[data-cfn-redesign="true"] .bell-details__proto {
+  display: none !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__caption,
+html[data-cfn-redesign="true"] .bell-details__header,
+html[data-cfn-redesign="true"] .bell-details__title {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-main) !important;
+  border-bottom: 1px solid var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__unread-count,
+html[data-cfn-redesign="true"] .header-bell__unread-count {
+  background-color: var(--cfn-accent) !important;
+  color: var(--cfn-text-inverse) !important;
+  border-radius: 999px !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__row,
+html[data-cfn-redesign="true"] .bell-details__item,
+html[data-cfn-redesign="true"] .bell-details li,
+html[data-cfn-redesign="true"] .bell-details div[style*="background"]:not(.bell-details__row-active):not(.bell-details__unread):not(.bell-details__caption):not(.bell-details__recent-link),
+html[data-cfn-redesign="true"] .notifications-list .notification {
+  background-color: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-text-main) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__row-active,
+html[data-cfn-redesign="true"] .bell-details__row.unread,
+html[data-cfn-redesign="true"] .bell-details__unread,
+html[data-cfn-redesign="true"] .notifications-list .notification.unread {
+  background-color: var(--cfn-accent-soft) !important;
+  border-left: 3px solid var(--cfn-accent) !important;
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__row:hover,
+html[data-cfn-redesign="true"] .bell-details__row:focus-within,
+html[data-cfn-redesign="true"] .bell-details__row-active:hover,
+html[data-cfn-redesign="true"] .bell-details__item:hover,
+html[data-cfn-redesign="true"] .notifications-list .notification:hover {
+  background-color: var(--cfn-bg-elevated) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__comment,
+html[data-cfn-redesign="true"] .bell-details__blog-entry,
+html[data-cfn-redesign="true"] .bell-details__comment-reply,
+html[data-cfn-redesign="true"] .bell-details__message,
+html[data-cfn-redesign="true"] .bell-details__text {
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__time,
+html[data-cfn-redesign="true"] .bell-details__date,
+html[data-cfn-redesign="true"] .bell-details__no-new,
+html[data-cfn-redesign="true"] .bell-details__empty {
+  color: var(--cfn-text-muted) !important;
+  background-color: transparent !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details a {
+  color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details a:hover,
+html[data-cfn-redesign="true"] .bell-details a:focus {
+  color: var(--cfn-accent-secondary) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details button,
+html[data-cfn-redesign="true"] .bell-details input[type="button"],
+html[data-cfn-redesign="true"] .bell-details__mark-all-read {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 6px !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details button:hover,
+html[data-cfn-redesign="true"] .bell-details button:focus-visible,
+html[data-cfn-redesign="true"] .bell-details__mark-all-read:hover {
+  background-color: var(--cfn-bg-elevated) !important;
+  border-color: var(--cfn-accent) !important;
+  color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] .bell-details__recent-link,
+html[data-cfn-redesign="true"] .bell-details__footer {
+  background-color: var(--cfn-bg-elevated) !important;
+  border-top: 1px solid var(--cfn-border) !important;
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#ebedf0" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#ededed" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#eeeeee" i] {
+  fill: var(--cfn-heat-0) !important;
+  stroke: var(--cfn-heat-border-0, rgba(163, 184, 173, 0.24)) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#c6e48b" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#9be9a8" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#dae289" i] {
+  fill: var(--cfn-heat-1) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#7bc96f" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#40c463" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#9cc069" i] {
+  fill: var(--cfn-heat-2) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#239a3b" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#30a14e" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#669d45" i] {
+  fill: var(--cfn-heat-3) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#196127" i],
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg rect[fill="#216e39" i] {
+  fill: var(--cfn-heat-4) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #pageContent .roundbox svg text {
+  fill: var(--cfn-text-muted) !important;
+}
+
+html[data-cfn-redesign="true"] .menu-box {
+  background-color: var(--cfn-bg-secondary) !important;
+  background-image: none !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--cfn-shadow-sm);
+}
+
+html[data-cfn-redesign="true"] .menu-list li a,
+html[data-cfn-redesign="true"] .second-level-menu-list li a {
+  color: var(--cfn-text-main) !important;
+  font-weight: 500;
+}
+
+html[data-cfn-redesign="true"] .menu-list li.current a,
+html[data-cfn-redesign="true"] .second-level-menu-list li.current a {
+  color: var(--cfn-accent) !important;
+  border-bottom-color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] .second-level-menu-list li.current {
+  background-color: var(--cfn-accent-soft) !important;
+  border-radius: 6px;
+}
+
+html[data-cfn-redesign="true"] .menu-list-container .search,
+html[data-cfn-redesign="true"] .search input {
+  background-color: var(--cfn-bg-input) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 8px !important;
+}
+
+/* Main Cards & Legacy Codeforces Roundbox Stripping */
+html[data-cfn-redesign="true"] .roundbox,
+html[data-cfn-redesign="true"] .sidebox,
+html[data-cfn-redesign="true"] .userbox,
+html[data-cfn-redesign="true"] .topic,
+html[data-cfn-redesign="true"] .comment-table,
+html[data-cfn-redesign="true"] .ContestVirtualFrame {
+  background-color: var(--cfn-bg-card) !important;
+  background-image: none !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 12px !important;
+  color: var(--cfn-text-main) !important;
+  box-shadow: var(--cfn-shadow-sm);
+}
+
+html[data-cfn-redesign="true"] .roundbox .rtop,
+html[data-cfn-redesign="true"] .roundbox .rbottom,
+html[data-cfn-redesign="true"] .roundbox-lt,
+html[data-cfn-redesign="true"] .roundbox-rt,
+html[data-cfn-redesign="true"] .roundbox-lb,
+html[data-cfn-redesign="true"] .roundbox-rb,
+html[data-cfn-redesign="true"] .datatable .lt,
+html[data-cfn-redesign="true"] .datatable .rt,
+html[data-cfn-redesign="true"] .datatable .lb,
+html[data-cfn-redesign="true"] .datatable .rb,
+html[data-cfn-redesign="true"] .datatable .ilt,
+html[data-cfn-redesign="true"] .datatable .irt {
+  display: none !important;
+}
+
+html[data-cfn-redesign="true"] .caption,
+html[data-cfn-redesign="true"] .titled,
+html[data-cfn-redesign="true"] .sidebar-menu ul li a {
+  color: var(--cfn-text-main) !important;
+  border-bottom-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] .caption.titled {
+  background-color: var(--cfn-bg-elevated) !important;
+  border-bottom: 1px solid var(--cfn-border) !important;
+  border-radius: 10px 10px 0 0;
+  padding: 8px 12px;
+}
+
+/* Tables & Datatables (Problemset, Contests, Standings, Submissions) */
+html[data-cfn-redesign="true"] .datatable {
+  background-color: var(--cfn-bg-card) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: var(--cfn-shadow-sm);
+}
+
+html[data-cfn-redesign="true"] .datatable > div:last-child {
+  overflow-x: auto;
+}
+
+html[data-cfn-redesign="true"] .datatable > div:first-child {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-main) !important;
+  border-bottom: 1px solid var(--cfn-border) !important;
+  padding: 8px 12px;
+  font-weight: 600;
+}
+
+html[data-cfn-redesign="true"] .datatable[style*="background-color"],
+html[data-cfn-redesign="true"] .datatable > div[style*="background-color"] {
+  background-color: var(--cfn-bg-card) !important;
+}
+
+html[data-cfn-redesign="true"] #sidebar div[style*="background-color:#f0f0f0"],
+html[data-cfn-redesign="true"] #sidebar div[style*="background-color: #f0f0f0"],
+html[data-cfn-redesign="true"] #sidebar span[style*="background-color"] {
+  background-color: var(--cfn-bg-elevated) !important;
+}
+
+html[data-cfn-redesign="true"] .datatable table,
+html[data-cfn-redesign="true"] .rtable {
+  width: 100%;
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border-collapse: collapse;
+}
+
+html[data-cfn-redesign="true"] .datatable th,
+html[data-cfn-redesign="true"] .rtable th {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-muted) !important;
+  border-color: var(--cfn-border) !important;
+  font-weight: 600 !important;
+  padding: 8px 11px;
+  text-align: left;
+}
+
+html[data-cfn-redesign="true"] .datatable td,
+html[data-cfn-redesign="true"] .rtable td {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border-color: var(--cfn-border) !important;
+  padding: 8px 11px;
+  vertical-align: middle;
+}
+
+html[data-cfn-redesign="true"] table.problems td {
+  border-bottom: 1px solid var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] table.problems td.id {
+  white-space: nowrap;
+  font-family: var(--cfn-font-mono);
+}
+
+html[data-cfn-redesign="true"] table.problems .ProblemRating {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background-color: var(--cfn-bg-elevated);
+  border: 1px solid var(--cfn-border);
+  font-family: var(--cfn-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cfn-text-main);
+}
+
+html[data-cfn-redesign="true"] .datatable tr.dark td,
+html[data-cfn-redesign="true"] .rtable tr.dark td {
+  background-color: var(--cfn-bg-secondary) !important;
+}
+
+html[data-cfn-redesign="true"] .datatable tr:hover td {
+  background-color: var(--cfn-accent-soft) !important;
+}
+
+/* Problemset Solved/Attempted Row Highlights */
+html[data-cfn-redesign="true"] .datatable tr.accepted-problem td,
+html[data-cfn-redesign="true"] .datatable td.accepted-problem {
+  background-color: var(--cfn-accent-soft) !important;
+}
+
+html[data-cfn-redesign="true"] .datatable tr.rejected-problem td,
+html[data-cfn-redesign="true"] .datatable td.rejected-problem {
+  background-color: var(--cfn-danger-soft) !important;
+}
+
+/* Standings AC / WA cells */
+html[data-cfn-redesign="true"] table.standings .cell-accepted {
+  color: var(--cfn-accent) !important;
+  font-weight: 700 !important;
+}
+
+html[data-cfn-redesign="true"] table.standings .cell-accepted-locked {
+  color: var(--cfn-accent-secondary) !important;
+}
+
+html[data-cfn-redesign="true"] table.standings .cell-rejected {
+  color: var(--cfn-danger) !important;
+}
+
+html[data-cfn-redesign="true"] table.standings .cell-time {
+  color: var(--cfn-text-muted) !important;
+}
+
+/* Forms, Inputs, Selects, Buttons */
+html[data-cfn-redesign="true"] input[type="text"]:not([class*="cfn-"]),
+html[data-cfn-redesign="true"] input[type="password"]:not([class*="cfn-"]),
+html[data-cfn-redesign="true"] input[type="number"]:not([class*="cfn-"]),
+html[data-cfn-redesign="true"] input[type="search"]:not([class*="cfn-"]),
+html[data-cfn-redesign="true"] select:not([class*="cfn-"]),
+html[data-cfn-redesign="true"] textarea:not([class*="cfn-"]) {
+  background-color: var(--cfn-bg-input) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 7px !important;
+  padding: 5px 9px;
+}
+
+html[data-cfn-redesign="true"] input:not([class*="cfn-"]):focus,
+html[data-cfn-redesign="true"] select:not([class*="cfn-"]):focus,
+html[data-cfn-redesign="true"] textarea:not([class*="cfn-"]):focus {
+  outline: none !important;
+  border-color: var(--cfn-accent) !important;
+  box-shadow: 0 0 0 2px var(--cfn-accent-soft) !important;
+}
+
+html[data-cfn-redesign="true"] input[type="submit"]:not([class*="cfn-"]),
+html[data-cfn-redesign="true"] input[type="button"]:not([class*="cfn-"]),
+html[data-cfn-redesign="true"] button:not([class*="cfn-"]) {
+  background-color: var(--cfn-bg-elevated);
+  color: var(--cfn-text-main);
+  border: 1px solid var(--cfn-border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+html[data-cfn-redesign="true"] input[type="submit"].submit,
+html[data-cfn-redesign="true"] .submit-form input[type="submit"] {
+  background-color: var(--cfn-accent) !important;
+  border-color: var(--cfn-accent) !important;
+  color: var(--cfn-text-inverse) !important;
+  font-weight: 600;
+}
+
+/* Typography, Problem Statements, Editorials, Code Blocks & Tables */
+html[data-cfn-redesign="true"] .ttypography,
+html[data-cfn-redesign="true"] div.ttypography,
+html[data-cfn-redesign="true"] .problem-statement,
+html[data-cfn-redesign="true"] .problem-statement .header .title,
+html[data-cfn-redesign="true"] div.ttypography h1,
+html[data-cfn-redesign="true"] div.ttypography h2,
+html[data-cfn-redesign="true"] div.ttypography h3,
+html[data-cfn-redesign="true"] div.ttypography h4,
+html[data-cfn-redesign="true"] div.ttypography h5,
+html[data-cfn-redesign="true"] div.ttypography h6 {
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"] .problem-statement .header .property-title,
+html[data-cfn-redesign="true"] .problem-statement .statement-footnote,
+html[data-cfn-redesign="true"] .problem-statement .epigraph-source {
+  color: var(--cfn-text-muted) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography a,
+html[data-cfn-redesign="true"] .problem-statement a {
+  color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography a:hover,
+html[data-cfn-redesign="true"] div.ttypography a:focus,
+html[data-cfn-redesign="true"] .problem-statement a:hover,
+html[data-cfn-redesign="true"] .problem-statement a:focus {
+  color: var(--cfn-accent-secondary) !important;
+  background-color: transparent !important;
+  text-decoration: underline !important;
+}
+
+html[data-cfn-redesign="true"] pre,
+html[data-cfn-redesign="true"] pre.prettyprint,
+html[data-cfn-redesign="true"] div.ttypography pre.lstlisting {
+  background-color: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--cfn-font-mono) !important;
+  overflow-x: auto;
+}
+
+html[data-cfn-redesign="true"] pre > code,
+html[data-cfn-redesign="true"] pre.prettyprint > code {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: inherit !important;
+}
+
+html[data-cfn-redesign="true"] .problem-statement .sample-tests pre,
+html[data-cfn-redesign="true"] .problem-statement .sample-test pre {
+  border: 0 !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 0.45em 0.65em !important;
+  white-space: pre !important;
+  overflow-x: auto !important;
+  word-wrap: normal !important;
+}
+
+html[data-cfn-redesign="true"] code:not(pre > code),
+html[data-cfn-redesign="true"] div.ttypography .tt,
+html[data-cfn-redesign="true"] .problem-statement .tex-font-style-tt,
+html[data-cfn-redesign="true"] .problem-statement .text-verb,
+html[data-cfn-redesign="true"] .problem-statement .verbatim,
+html[data-cfn-redesign="true"] div.ttypography kbd,
+html[data-cfn-redesign="true"] div.ttypography samp,
+html[data-cfn-redesign="true"] div.ttypography tt {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: var(--cfn-font-mono) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography var {
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography blockquote,
+html[data-cfn-redesign="true"] .ttypography blockquote {
+  background-color: var(--cfn-bg-elevated) !important;
+  border-left: 3px solid var(--cfn-accent) !important;
+  color: var(--cfn-text-main) !important;
+  padding: 8px 12px;
+  border-radius: 0 8px 8px 0;
+}
+
+html[data-cfn-redesign="true"] div.ttypography hr {
+  border-bottom-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography table,
+html[data-cfn-redesign="true"] div.ttypography table.bordertable {
+  color: var(--cfn-text-main) !important;
+  border-color: var(--cfn-border) !important;
+  background-color: var(--cfn-bg-card) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography thead th,
+html[data-cfn-redesign="true"] div.ttypography tbody th,
+html[data-cfn-redesign="true"] div.ttypography .bordertable thead th,
+html[data-cfn-redesign="true"] div.ttypography .bordertable tbody th {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-main) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography tbody td,
+html[data-cfn-redesign="true"] div.ttypography .bordertable tbody td {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] div.ttypography tbody tr:hover th,
+html[data-cfn-redesign="true"] div.ttypography tbody tr:hover td {
+  background-color: var(--cfn-accent-soft) !important;
+}
+
+html[data-cfn-redesign="true"] .problem-statement .tex-tabular,
+html[data-cfn-redesign="true"] .problem-statement .tex-tabular td,
+html[data-cfn-redesign="true"] .problem-statement .tex-tabular th {
+  color: var(--cfn-text-main) !important;
+  background-color: transparent !important;
+}
+
+html[data-cfn-redesign="true"] .problem-statement .tex-tabular .tex-tabular-border-left {
+  border-left: 1px solid var(--cfn-border) !important;
+}
+html[data-cfn-redesign="true"] .problem-statement .tex-tabular .tex-tabular-border-right {
+  border-right: 1px solid var(--cfn-border) !important;
+}
+html[data-cfn-redesign="true"] .problem-statement .tex-tabular .tex-tabular-border-top {
+  border-top: 1px solid var(--cfn-border) !important;
+}
+html[data-cfn-redesign="true"] .problem-statement .tex-tabular .tex-tabular-border-bottom {
+  border-bottom: 1px solid var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] .spoiler {
+  background-color: var(--cfn-bg-secondary) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 8px !important;
+  padding: 6px 10px;
+}
+
+html[data-cfn-redesign="true"] .spoiler .spoiler-title {
+  color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] .spoiler .spoiler-content {
+  color: var(--cfn-text-main) !important;
+}
+
+/* Alerts, Tags, Notices, Pagination, Tooltips, Modals */
+html[data-cfn-redesign="true"] .alert {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 10px !important;
+  text-shadow: none !important;
+}
+
+html[data-cfn-redesign="true"] .alert-success {
+  background-color: var(--cfn-accent-soft) !important;
+  border-color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] .alert-info {
+  background-color: var(--cfn-info-soft) !important;
+  border-color: var(--cfn-info) !important;
+}
+
+html[data-cfn-redesign="true"] .alert-warning {
+  background-color: var(--cfn-warn-soft) !important;
+  border-color: var(--cfn-warn) !important;
+}
+
+html[data-cfn-redesign="true"] .alert-danger,
+html[data-cfn-redesign="true"] .alert-error {
+  background-color: var(--cfn-danger-soft) !important;
+  border-color: var(--cfn-danger) !important;
+}
+
+html[data-cfn-redesign="true"] .tag-box {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-muted) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 6px !important;
+}
+
+html[data-cfn-redesign="true"] .notice {
+  color: var(--cfn-text-muted) !important;
+}
+
+html[data-cfn-redesign="true"] .pagination ul li a,
+html[data-cfn-redesign="true"] .pagination ul li span {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 6px;
+}
+
+html[data-cfn-redesign="true"] .pagination ul li span.active,
+html[data-cfn-redesign="true"] .pagination ul li span.active a,
+html[data-cfn-redesign="true"] .pagination ul li a.active {
+  background-color: var(--cfn-accent) !important;
+  color: var(--cfn-text-inverse) !important;
+  border-color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] #facebox .content,
+html[data-cfn-redesign="true"] .ui-dialog,
+html[data-cfn-redesign="true"] .ui-widget-content,
+html[data-cfn-redesign="true"] .ui-menu {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+}
+
+/* Native jQuery UI Datepicker & FullCalendar + /calendar Embed Styling */
+html[data-cfn-redesign="true"] .ui-datepicker {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 10px !important;
+  padding: 8px !important;
+  box-shadow: var(--cfn-shadow-lg) !important;
+  z-index: 2147483100 !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  background: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 8px !important;
+  padding: 6px 8px !important;
+  margin-bottom: 6px !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-title {
+  order: 2;
+  color: var(--cfn-text-main) !important;
+  font-weight: 700 !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-prev {
+  order: 1;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-next {
+  order: 3;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-prev,
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-next {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 2px 7px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--cfn-border) !important;
+  background: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  font-size: 11px !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-prev .ui-icon,
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-next .ui-icon {
+  color: var(--cfn-text-main) !important;
+  text-indent: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  background-image: none !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-prev:hover,
+html[data-cfn-redesign="true"] .ui-datepicker .ui-datepicker-next:hover {
+  background: var(--cfn-accent-soft) !important;
+  border-color: var(--cfn-accent) !important;
+  color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker th {
+  color: var(--cfn-text-muted) !important;
+  font-weight: 600 !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker td span,
+html[data-cfn-redesign="true"] .ui-datepicker td a {
+  background: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  text-align: center !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker td.ui-datepicker-other-month span,
+html[data-cfn-redesign="true"] .ui-datepicker td.ui-datepicker-other-month a {
+  color: var(--cfn-text-muted) !important;
+  opacity: 0.55;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker td.ui-datepicker-today a,
+html[data-cfn-redesign="true"] .ui-datepicker .ui-state-highlight {
+  background: var(--cfn-accent-soft) !important;
+  border-color: var(--cfn-accent) !important;
+  color: var(--cfn-accent) !important;
+  font-weight: 700 !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker td a:hover,
+html[data-cfn-redesign="true"] .ui-datepicker .ui-state-hover {
+  background: var(--cfn-bg-elevated) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"] .ui-datepicker td a.ui-state-active,
+html[data-cfn-redesign="true"] .ui-datepicker .ui-state-active {
+  background: var(--cfn-accent) !important;
+  border-color: var(--cfn-accent) !important;
+  color: var(--cfn-text-inverse) !important;
+  font-weight: 700 !important;
+}
+
+html[data-cfn-redesign="true"] .fc,
+html[data-cfn-redesign="true"] .fc .fc-view-harness,
+html[data-cfn-redesign="true"] .fc .fc-scrollgrid {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  --fc-border-color: var(--cfn-border);
+  --fc-page-bg-color: var(--cfn-bg-card);
+  --fc-neutral-bg-color: var(--cfn-bg-elevated);
+  --fc-today-bg-color: var(--cfn-accent-soft);
+  --fc-event-bg-color: var(--cfn-accent);
+  --fc-event-border-color: var(--cfn-accent);
+  --fc-event-text-color: var(--cfn-text-inverse);
+}
+
+html[data-cfn-redesign="true"] .fc .fc-toolbar-title,
+html[data-cfn-redesign="true"] .fc .fc-col-header-cell-cushion,
+html[data-cfn-redesign="true"] .fc .fc-daygrid-day-number {
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"] .fc .fc-day-other .fc-daygrid-day-number {
+  color: var(--cfn-text-muted) !important;
+  opacity: 0.6;
+}
+
+html[data-cfn-redesign="true"] .fc .fc-button-primary {
+  background-color: var(--cfn-bg-elevated) !important;
+  border-color: var(--cfn-border) !important;
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"] .fc .fc-button-primary.fc-button-active {
+  background-color: var(--cfn-accent) !important;
+  border-color: var(--cfn-accent) !important;
+  color: var(--cfn-text-inverse) !important;
+}
+
+html[data-cfn-redesign="true"] .fc .fc-popover {
+  background-color: var(--cfn-bg-card) !important;
+  border: 1px solid var(--cfn-border) !important;
+  color: var(--cfn-text-main) !important;
+  box-shadow: var(--cfn-shadow-lg) !important;
+}
+
+html[data-cfn-redesign="true"] .fc .fc-popover-header {
+  background-color: var(--cfn-bg-elevated) !important;
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"] .CalendarPage_calendar {
+  background-color: var(--cfn-bg-card) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 12px !important;
+  padding: 10px !important;
+  overflow: hidden;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .CalendarPage_calendar iframe {
+  filter: invert(0.9) hue-rotate(180deg);
+  border-radius: 8px;
+}
+
+html[data-cfn-redesign="true"] .button-up {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-accent) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 10px !important;
+}
+
+html[data-cfn-redesign="true"] #footer {
+  border-top: 1px solid var(--cfn-border) !important;
+  color: var(--cfn-text-muted) !important;
+  background: transparent !important;
+}
+
+/* Rank & Verdict Legibility in Dark Mode */
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-black,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-admin {
+  color: #E5F0E8 !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-gray {
+  color: #A4B5AA !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-green {
+  color: #4ADE80 !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-cyan {
+  color: #2DD4BF !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-blue {
+  color: #60A5FA !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-violet {
+  color: #C084FC !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-orange {
+  color: #FB923C !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-red,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-legendary,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-fire {
+  color: #F87171 !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-legendary .legendary-user-first-letter,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-legendary::first-letter {
+  color: #F8FAFC !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-4000 {
+  color: #E5F0E8 !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-4000 .user-4000-first-letter,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .user-4000::first-letter {
+  color: #F87171 !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .verdict-accepted {
+  color: var(--cfn-accent) !important;
+}
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .verdict-rejected {
+  color: var(--cfn-danger) !important;
+}
+
+/* Dark Mode Isolation: Problem Sample Input/Output Blocks, Copy Buttons & Interactive Logs */
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests {
+  background-color: var(--cfn-bg-main) !important;
+  color: var(--cfn-text-main) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .sample-test,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test {
+  background-color: var(--cfn-bg-main) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .section-title,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .section-title {
+  color: var(--cfn-accent-secondary) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .input,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .output,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .input,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .output {
+  background-color: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .title,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .title {
+  background-color: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-accent-secondary) !important;
+  border-bottom: 1px solid var(--cfn-border) !important;
+  display: flow-root;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .input pre,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .output pre,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests pre,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .input pre,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .output pre,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test pre {
+  background-color: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .test-example-line,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .test-example-line-odd,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .test-example-line,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .test-example-line-odd {
+  background-color: transparent !important;
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .test-example-line-even,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .test-example-line-even {
+  background-color: var(--cfn-line-stripe) !important;
+  color: var(--cfn-text-main) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .test-example-line:hover,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .test-example-line:hover {
+  background-color: var(--cfn-accent-soft) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .title .input-output-copier,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .title .input-output-copier,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .input-output-copier,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .title .cfn-copy-btn,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .title .cfn-copy-btn,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .copier-small {
+  background-color: var(--cfn-bg-card) !important;
+  color: var(--cfn-text-main) !important;
+  border: 1px solid var(--cfn-border) !important;
+  border-radius: 6px !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+  text-transform: none !important;
+  cursor: pointer;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .title .input-output-copier:hover,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .title .input-output-copier:hover,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .input-output-copier:hover,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-tests .title .cfn-copy-btn:hover,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .sample-test .title .cfn-copy-btn:hover,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .copier-small:hover {
+  background-color: var(--cfn-bg-elevated) !important;
+  border-color: var(--cfn-accent) !important;
+  color: var(--cfn-accent) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .interaction-log,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .interaction-log pre {
+  background-color: var(--cfn-bg-secondary) !important;
+  color: var(--cfn-text-main) !important;
+  border-color: var(--cfn-border) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .interaction-log .IN {
+  background-color: var(--cfn-info-soft) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .interaction-log .OUT {
+  background-color: var(--cfn-accent-soft) !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .interaction-log .direction,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .interaction-log .TRUNCATED,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .interaction-log .truncatedNote {
+  color: var(--cfn-text-muted) !important;
+}
+
+/* Dark Mode Syntax Highlighting in Editorials (.prettyprint / .lstlisting) */
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .pln,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .pln { color: #E5F0E8 !important; }
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .kwd,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .tag,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .kwd,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .tag { color: #60A5FA !important; }
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .str,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .atv,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .str,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .atv { color: #36D98B !important; }
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .com,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .com { color: #91A497 !important; font-style: italic; }
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .typ,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .atn,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .dec,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .var,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .typ,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .atn,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .dec,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .var { color: #C084FC !important; }
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .lit,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .lit { color: #38BDF8 !important; }
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .pun,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .opn,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .clo,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .pun,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .opn,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .clo { color: #91A497 !important; }
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .prettyprint .fun,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .lstlisting .fun { color: #FB923C !important; }
+
+/* Official Codeforces logo: preserve original colors, proportions & transparency without inversion */
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header > div:first-child {
+  max-height: none !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header a:has(> img[alt="Codeforces"]),
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header a[href="/"]:has(> img),
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header a[href="https://codeforces.com/"]:has(> img) {
+  display: inline-flex;
+  align-items: center;
+  background-color: #D5E0DA;
+  border: 1px solid var(--cfn-border);
+  border-radius: 10px;
+  padding: 5px 12px;
+  margin-right: 14px;
+  box-shadow: var(--cfn-shadow-sm);
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header a:has(> img[alt="Codeforces"]) img,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header a[href="/"] img,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] #header a[href="https://codeforces.com/"] img {
+  height: 48px !important;
+  width: auto !important;
+  display: block;
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  mix-blend-mode: multiply;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="light"] #header a:has(> img[alt="Codeforces"]) img,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="light"] #header a[href="/"] img,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="light"] #header a[href="https://codeforces.com/"] img {
+  mix-blend-mode: multiply;
+}
+
+/* Dark Mode Isolation: Mathematical Equations, MathJax & Targeted Formula/Diagram Images */
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] div.ttypography .MathJax,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .MathJax,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .MathJax,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .MathJax_Display,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .mjx-chtml,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] mjx-container,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] .problem-statement .tex-span {
+  color: #E5F0E8 !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] img.cfn-math-formula-transparent {
+  filter: invert(0.96) contrast(1.06);
+  background-color: transparent !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] img.cfn-math-formula-white,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] img.cfn-math-formula-dark,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] img.tex-formula:not(.cfn-math-formula-transparent) {
+  filter: invert(1) contrast(1.08) brightness(0.95);
+  mix-blend-mode: screen;
+  background-color: transparent !important;
+}
+
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] img.cfn-math-graphics-dark,
+html[data-cfn-redesign="true"][data-cfn-resolved-theme="dark"] img.tex-graphics:not(.cfn-math-formula-transparent):not(.cfn-math-formula-white) {
+  background-color: #EDF3EF !important;
+  border-radius: 4px !important;
+}
+
+/* Adjustable Statement Width Classes controlled by Problem Page Enhancer */
+html[data-cfn-problem-width="760"] #pageContent .problemindexholder {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+html[data-cfn-problem-width="920"] #pageContent .problemindexholder {
+  max-width: 920px;
+  margin-left: auto;
+  margin-right: auto;
+}
+html[data-cfn-problem-width="full"] #pageContent .problemindexholder {
+  max-width: none;
+}
+
+html[data-cfn-problem-font="14"] .problem-statement {
+  font-size: 14px !important;
+  line-height: 1.62 !important;
+}
+html[data-cfn-problem-font="15"] .problem-statement {
+  font-size: 15px !important;
+  line-height: 1.68 !important;
+}
+html[data-cfn-problem-font="16"] .problem-statement {
+  font-size: 16px !important;
+  line-height: 1.72 !important;
+}
