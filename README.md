@@ -1,64 +1,64 @@
 # CF Nexus
 
-> **Codeforces, evolved.** — Complete Dark/Light/System theme suite, analytics, streak heatmap, problemset tools, notification styling, and contest calendar directly inside Codeforces.
+**Codeforces, evolved.** — Complete Dark / Light / System theme engine, rating and problem analytics, 365-day streak tracking, notification chamber styling, problemset tools, and interactive contest calendar directly inside Codeforces.
 
 [![Version](https://img.shields.io/badge/version-1.0.0-138B55)](https://github.com/PrathamPrasad148/CF-Nexus/releases/tag/v1.0.0)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-36D98B)](#installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Direct Download
+---
 
-- **Download ZIP (v1.0.0):** [`CF-Nexus-v1.0.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.0.0/CF-Nexus-v1.0.0.zip)
-- **Latest Release ZIP:** [`CF-Nexus-v1.0.0.zip` (latest)](https://github.com/PrathamPrasad148/CF-Nexus/releases/latest/download/CF-Nexus-v1.0.0.zip)
-- **All Releases:** [GitHub Releases](https://github.com/PrathamPrasad148/CF-Nexus/releases)
+## Installation
+
+### Download
+
+| Channel | Link | Notes |
+| :--- | :--- | :--- |
+| **GitHub Release ZIP (v1.0.0)** | [`CF-Nexus-v1.0.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.0.0/CF-Nexus-v1.0.0.zip) | Ready-to-extract extension package |
+| **Latest Release ZIP** | [`CF-Nexus-v1.0.0.zip` (latest)](https://github.com/PrathamPrasad148/CF-Nexus/releases/latest/download/CF-Nexus-v1.0.0.zip) | Always points to the newest stable ZIP |
+| **GitHub Releases Page** | [All Releases](https://github.com/PrathamPrasad148/CF-Nexus/releases) | Release notes & source archives |
+| **Chrome Web Store** | *Coming soon (not yet published)* | Pending Web Store submission; use the official Release ZIP above meanwhile |
+
+> **Requirements:** Google Chrome or any Chromium-based browser supporting Manifest V3. No Node.js runtime, npm, or build step is required to install the release ZIP.
+
+### Install via Chrome Developer Mode (Load Unpacked)
+
+1. Download [`CF-Nexus-v1.0.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.0.0/CF-Nexus-v1.0.0.zip).
+2. Extract the ZIP to a permanent folder (for example, `C:\Extensions\CF-Nexus` or `~/Extensions/CF-Nexus`). Verify that `manifest.json` sits directly inside that extracted `CF-Nexus` folder.
+3. Open `chrome://extensions` in your browser.
+4. Enable **Developer mode** using the toggle in the top-right corner.
+5. Click **Load unpacked**.
+6. Select the extracted `CF-Nexus` folder containing `manifest.json`.
+7. Visit [codeforces.com](https://codeforces.com/), click the floating **NEXUS** badge (or the Chrome toolbar icon), and save your Codeforces handle.
+
+### How to Update
+
+1. Download the newer ZIP from [GitHub Releases](https://github.com/PrathamPrasad148/CF-Nexus/releases).
+2. Extract and replace the contents of your existing `CF-Nexus` folder (keeping the same folder path preserves your Chrome extension ID, handle, settings, bookmarks, and notes stored in `chrome.storage.local`).
+3. Open `chrome://extensions` and click the **Reload** button on the **CF NEXUS** card.
 
 ---
 
-## 1. What Is CF Nexus?
+## Project Overview
 
-**CF Nexus** is a free, open-source Chrome Manifest V3 extension for [Codeforces](https://codeforces.com/). It enhances the official Codeforces website in place using plain HTML, CSS, and vanilla JavaScript — with no backend server, no account creation, no build tools required to run, and only official Codeforces API endpoints.
+**CF Nexus** is an open-source Chrome Manifest V3 extension built cleanly with HTML, CSS custom properties, and vanilla JavaScript. Instead of moving competitive programmers to an external website, it enhances [codeforces.com](https://codeforces.com/) directly in place using only official public Codeforces REST API endpoints (`user.info`, `user.rating`, `user.status`, `problemset.problems`, `contest.list`) with serialized rate limiting (`2.1s`), request deduplication, and local caching.
 
-## 2. What Problem Does It Solve?
+Native Codeforces lacks a complete dark/light theme across pages, MathJax/image formulas, sample blocks, Notification Chamber drawers, and calendars, while rating charts, tag weaknesses, streak counts, problem lists, and contest schedules live in separate places. CF Nexus brings these tools together inside one lightweight, theme-consistent workflow without breaking logins, submissions, or judging.
 
-Competitive programmers use Codeforces daily for contests, upsolving, and editorial reading, yet the native interface has practical gaps:
+---
 
-- No native Dark / Light / System theme support across pages, sample input/output blocks, MathJax/image formulas, Notification Chamber dropdowns, or calendars.
-- Scattered profile insights: contest rating progression, rating distribution, tag coverage, weak topics, and daily streaks require switching across multiple external tools.
-- Minimal client-side filtering, personal lists, notes, timers, or friend tracking inside Problemset, Problem, and Contest pages.
+## Key Features & Competitive Programming Workflow
 
-CF Nexus solves these directly on `https://codeforces.com/*` while keeping logins, submissions, judging, and original Codeforces branding intact.
+- **Theme Engine (`Dark`, `Light`, `System`)**: Synchronous `document_start` boot eliminates white flashes, tracks OS `prefers-color-scheme` changes live, supports four accent presets (`Emerald`, `Teal`, `Cyan`, `Amber`), preserves the official Codeforces logo, and keeps MathJax, LaTeX images, and sample input/output blocks readable in both themes.
+- **Notification Chamber Styling**: Unified Dark and Light design-token styling for Codeforces header notifications (`.header-bell`, `.bell-details`, unread indicators, hover/focus states, empty folder text, buttons, and `/notifications`).
+- **WARROOM & Rating Analytics**: Contest **Rating History** timeline (`Latest`, `Peak`, `Net`, `Contests`, rank-tier lines, compare overlay), dynamic `100`-step **Problem Ratings** & **Solved by Rating** bar charts (keeping unrated solves separate), **Tags Solved** scrollable doughnut breakdown, and unsolved **Weak-Tag Recommendations**.
+- **STREAK & 365-Day Activity Grid**: GitHub-style 365-day contribution heatmap separating accepted submissions from deduplicated unique problems solved (and keeping official Codeforces contribution distinct), with non-clipped hover/focus tooltips and configurable daily solving goals.
+- **Contest & Problem Activity Calendar**: Interactive 7×6 monthly calendar inside `/calendar`, expandable in `/contests`, and integrated as the **CALENDAR** tab in the extension dashboard—complete with month/year/filter dropdowns, prev/next month dates, today/selected highlights, tooltips, day-detail popovers, and jQuery UI Datepicker / FullCalendar styling.
+- **Problemset, Statement & Standings Tools**: Client-side Problemset rating/tag/status filtering, sorting, bookmarks & personal lists; adjustable statement typography width/font, spoiler tag toggle, sample copy buttons, per-problem auto-saved notes, solving timer; and live contest countdowns + friend tracking in standings.
 
-## 3. Key Features
+---
 
-### Theme Engine (Dark, Light & System)
-- **Dark Mode, Light Mode, and System Default**: Follows OS `prefers-color-scheme` live in System mode, with four accent presets (`Emerald`, `Teal`, `Cyan`, `Amber`).
-- **Zero-Flash Page Load**: Synchronously restores theme attributes at `document_start` and syncs across tabs via `chrome.storage.local`.
-- **Full Site Coverage**: Consistent CSS-token styling across Codeforces navigation, homepage, official logo contrast, Notification Chamber (`.header-bell`, `.bell-details`, `/notifications`), sample test blocks, MathJax & LaTeX image formulas, editorials, tables, pagination, and jQuery UI / FullCalendar widgets.
-
-### WARROOM & Analytics
-- **Contest Rating History Graph**: Interactive SVG timeline with rank-tier guidelines, summary stats (`Latest`, `Peak`, `Net`, `Contests`), keyboard focus support, and handle comparison overlay.
-- **Problem Ratings & Difficulty Charts**: Dynamic `100`-step bar charts grouping uniquely solved problems by rating while keeping unrated problems separate.
-- **Tags Solved & Weak-Tag Intelligence**: Scrollable tag breakdown doughnut chart sorted by solve count, strongest vs. friction tags, and unsolved weak-tag recommendations.
-
-### STREAK & 365-Day Activity Grid
-- **GitHub-Style 365-Day Heatmap**: Separates daily accepted submissions from deduplicated unique problems solved per day, and keeps official Codeforces contribution score distinct.
-- **Accessible Tooltips & Summaries**: Hover and keyboard-focus tooltips showing exact full date and unique solve counts, plus current/longest streaks, daily goals, and 12-month bar trends.
-
-### Interactive Contest & Activity Calendar
-- **Dedicated Dashboard Tab & `/calendar` Integration**: 7×6 month grid with month/year/filter dropdowns, `Prev` / `Today` / `Next` controls, previous/next month date cells, today/selected highlights, contest phase badges, daily AC indicators, tooltips, and day-detail popovers.
-
-### Problemset, Problem Statement & Contest Tools
-- **Problemset Grid Explorer**: Search by ID/name, filter by rating range, tag, solved/attempted/bookmarked status, sort columns, organize personal lists (`To Upsolve`, `Must Revisit`, custom lists), and view difficulty spread.
-- **Problem Pages**: Statement width (`760px`, `920px`, `Full`), font size (`14`–`16px`), spoiler tag toggle, sample copy buttons, bookmarks, local auto-saved notes, solving timer, related problems, and adjacent problem links.
-- **Contests & Standings**: Live countdown cards via `contest.list`, logged-in user and tracked-friend row highlighting, and per-contest performance summary.
-
-## 4. Workflow Benefits for Competitive Programmers
-
-- **Track consistency honestly**: Separate unique solves from repeated accepted submissions and set an adjustable daily problem goal.
-- **Diagnose rating & tag gaps**: Pair rating progression with per-rating solve counts and unsolved-attempt friction tags to pick targeted upsolve problems.
-- **Organize contests & practice**: Browse upcoming/past rounds on the monthly calendar alongside active solve days, bookmark problems into personal lists, and keep per-problem solution notes locally in Chrome.
-
-## 5. Screenshots
+## Screenshots
 
 | Feature | Preview |
 | :--- | :--- |
@@ -71,49 +71,30 @@ CF Nexus solves these directly on `https://codeforces.com/*` while keeping login
 | **Problem Page, Formulas & Notes (Dark)** | ![Problem Statement Dark Mode](docs/screenshots/problem-dark.png) |
 | **CF Nexus Settings Dashboard** | ![Settings Dashboard](docs/screenshots/settings-dark.png) |
 
-## 6. Installation
+---
 
-### Requirements
-- Google Chrome or a Chromium-based browser supporting Manifest V3 extensions.
-- No Node.js, npm, or build step is required to install the distributed extension.
+## Technology Stack
 
-### Install via Developer Mode (Load Unpacked)
-1. Download [`CF-Nexus-v1.0.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.0.0/CF-Nexus-v1.0.0.zip) from the [v1.0.0 Release](https://github.com/PrathamPrasad148/CF-Nexus/releases/tag/v1.0.0).
-2. Extract the ZIP archive to a permanent folder on your computer (for example, `C:\Extensions\CF-Nexus` or `~/Extensions/CF-Nexus`). Make sure you keep this folder and verify that `manifest.json` sits directly inside the extracted `CF-Nexus` folder.
-3. Open `chrome://extensions` in your browser address bar.
-4. Enable **Developer mode** using the toggle in the top-right corner.
-5. Click **Load unpacked**.
-6. Select the extracted `CF-Nexus` folder (containing `manifest.json`).
-7. Visit [codeforces.com](https://codeforces.com/), click the floating **NEXUS** pill or the browser toolbar icon, and enter your Codeforces handle.
+- **Platform**: Chrome Extension Manifest V3 (`storage` permission, host access scoped to `https://codeforces.com/*`, MV3 module service worker).
+- **UI & Charts**: Plain HTML, centralized CSS custom properties, vanilla ES modules, and custom SVG charts & calendar grids (zero external frontend frameworks or runtime bundlers).
+- **Data Layer**: Centralized Codeforces REST API client with TTL caching and quota-safe cache eviction in `chrome.storage.local`.
 
-### How to Update
-1. Download the newer release ZIP from [GitHub Releases](https://github.com/PrathamPrasad148/CF-Nexus/releases).
-2. Extract it and replace the contents of your existing unpacked `CF-Nexus` folder (keeping the same folder path preserves your Chrome extension ID and saved `chrome.storage.local` settings, bookmarks, and notes).
-3. Open `chrome://extensions` and click the **Reload** icon on the **CF NEXUS** card.
+## Contributing
 
-## 7. Technology Stack
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and theme guidelines.
 
-- **Chrome Extension Platform**: Manifest V3 (`storage` permission, host permission scoped strictly to `https://codeforces.com/*`, MV3 background service worker).
-- **Frontend**: Plain HTML, CSS Custom Properties (`theme-tokens.css`, `cf-redesign.css`, `nexus-ui.css`, `app-pages.css`), and vanilla ES-module JavaScript.
-- **Data Visualizations**: Custom accessible inline SVG charts & heatmap grids.
-- **External API**: Official public Codeforces REST API (`user.info`, `user.rating`, `user.status`, `problemset.problems`, `contest.list`) with `2.1s` serialized rate limiting, deduplication, and quota-safe TTL caching.
-
-## 8. Contributing
-
-Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting pull requests.
-
-To run unit tests and build a release archive locally:
+Run unit tests and build the release archive locally:
 
 ```bash
 node --test tests/*.test.mjs
 python scripts/build_release.py
 ```
 
-## 9. License
+## License
 
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for full text.
+Released under the **MIT License** — see [LICENSE](LICENSE).
 
-## 10. Author & Repository
+## Author & Repository
 
 - **Author:** Pratham Prasad
 - **GitHub Repository:** [PrathamPrasad148/CF-Nexus](https://github.com/PrathamPrasad148/CF-Nexus)
