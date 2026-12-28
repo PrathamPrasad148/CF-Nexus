@@ -30,4 +30,4 @@ First complete public release of **CF Nexus** (`https://github.com/PrathamPrasad
   - Problem statement enhancer with width/font controls, sample copy buttons, spoiler tag toggle, auto-saved local notes, timer, related problems, and `Prev / Next` navigation (including split indices like `G1`/`G2`).
   - Rate-limited Codeforces API background service worker (`user.info`, `user.rating`, `user.status`, `problemset.problems`, `contest.list`) with request deduplication and quota-safe TTL caching.
 - **Packaging**:
-  - Clean installable release ZIP `CF-Nexus-v1.0.0.zip` extracting to `CF-Nexus/manifest.json`.
+  - Clean installable release ZIP `CF-Nexus-v1.0.0.zip` with `manifest.json` directly at the archive root so Windows/macOS/Linux extractors create a ready-to-load extension folder.

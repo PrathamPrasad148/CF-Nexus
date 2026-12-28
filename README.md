@@ -23,18 +23,20 @@
 
 ### Install via Chrome Developer Mode (Load Unpacked)
 
-1. Download [`CF-Nexus-v1.0.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.0.0/CF-Nexus-v1.0.0.zip).
-2. Extract the ZIP to a permanent folder (for example, `C:\Extensions\CF-Nexus` or `~/Extensions/CF-Nexus`). Verify that `manifest.json` sits directly inside that extracted `CF-Nexus` folder.
+1. Download [`CF-Nexus-v1.0.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.0.0/CF-Nexus-v1.0.0.zip) (use this release ZIP — **not** GitHub's `Source code (zip)` or `Code -> Download ZIP`).
+2. Extract `CF-Nexus-v1.0.0.zip` to a permanent folder (for example, `Extract All...` into `C:\Extensions\CF-Nexus-v1.0.0`). Make sure `manifest.json` sits directly inside the folder you extract. *(If you cloned this repository directly instead of downloading the release ZIP, select the `extension` subfolder inside the repo.)*
 3. Open `chrome://extensions` in your browser.
 4. Enable **Developer mode** using the toggle in the top-right corner.
 5. Click **Load unpacked**.
-6. Select the extracted `CF-Nexus` folder containing `manifest.json`.
+6. Select that extracted folder (`CF-Nexus-v1.0.0`, or `extension` if loading from a Git clone) containing `manifest.json`.
 7. Visit [codeforces.com](https://codeforces.com/), click the floating **NEXUS** badge (or the Chrome toolbar icon), and save your Codeforces handle.
+
+> **Troubleshooting `"Manifest file is missing or unreadable"`:** Make sure you extracted the ZIP (Chrome cannot load `.zip` files directly), downloaded **`CF-Nexus-v1.0.0.zip`** instead of `Source code (zip)`, and selected the folder that directly contains `manifest.json`.
 
 ### How to Update
 
-1. Download the newer ZIP from [GitHub Releases](https://github.com/PrathamPrasad148/CF-Nexus/releases).
-2. Extract and replace the contents of your existing `CF-Nexus` folder (keeping the same folder path preserves your Chrome extension ID, handle, settings, bookmarks, and notes stored in `chrome.storage.local`).
+1. Download the newer release ZIP from [GitHub Releases](https://github.com/PrathamPrasad148/CF-Nexus/releases).
+2. Extract and replace the files inside your existing extension folder (keeping the same folder path preserves your Chrome extension ID, handle, settings, bookmarks, and notes stored in `chrome.storage.local`).
 3. Open `chrome://extensions` and click the **Reload** button on the **CF NEXUS** card.
 
 ---

@@ -34,15 +34,15 @@ def build_zip() -> Path:
             if any(part in EXCLUDED_NAMES for part in file_path.parts):
                 continue
             rel = file_path.relative_to(EXTENSION_DIR)
-            arcname = Path("CF-Nexus") / rel
+            arcname = rel
             zf.write(file_path, arcname.as_posix())
             files_added.append(arcname.as_posix())
 
     # Validate ZIP contents
     with zipfile.ZipFile(zip_path, "r") as zf:
         names = zf.namelist()
-        if "CF-Nexus/manifest.json" not in names:
-            raise RuntimeError("Release ZIP missing CF-Nexus/manifest.json at folder root")
+        if "manifest.json" not in names:
+            raise RuntimeError("Release ZIP missing manifest.json at archive root")
         bad = zf.testzip()
         if bad is not None:
             raise RuntimeError(f"Corrupt ZIP member detected: {bad}")

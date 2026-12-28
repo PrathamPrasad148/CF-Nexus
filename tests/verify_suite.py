@@ -558,9 +558,11 @@ async def main():
         encoding="utf-8",
     )
 
+    ext_dir = extract_dir / "CF-Nexus-v1.0.0"
+    ext_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(ZIP_PATH, "r") as zf:
-        zf.extractall(extract_dir)
-    ext_dir = extract_dir / "CF-Nexus"
+        assert "manifest.json" in zf.namelist(), "ZIP must contain manifest.json at root"
+        zf.extractall(ext_dir)
     assert (ext_dir / "manifest.json").exists()
 
     # 1. Start Browser Session 1 on live Codeforces + Popup + Settings Dashboard
