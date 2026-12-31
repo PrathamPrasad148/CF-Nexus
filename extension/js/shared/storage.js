@@ -141,12 +141,16 @@ export function sanitizeSettings(raw) {
     enhancements[k] = Boolean(enhancements[k]);
   }
 
+  const HANDLE_SYNTAX_RE = /^[a-zA-Z0-9_.-]{1,30}$/;
+  const SAFE_MAP_KEY_RE = /^[a-zA-Z0-9_.:-]{1,64}$/;
+  const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
   const trackedFriends = Array.isArray(src.trackedFriends)
     ? Array.from(
         new Set(
           src.trackedFriends
             .map((h) => (typeof h === "string" ? h.trim() : ""))
-            .filter(Boolean)
+            .filter((h) => HANDLE_SYNTAX_RE.test(h))
         )
       ).slice(0, 50)
     : [];
@@ -155,16 +159,18 @@ export function sanitizeSettings(raw) {
   if (src.bookmarks && typeof src.bookmarks === "object" && !Array.isArray(src.bookmarks)) {
     for (const [rawKey, rawEntry] of Object.entries(src.bookmarks)) {
       const cleanEntry = sanitizeBookmarkEntry(rawKey, rawEntry);
-      if (cleanEntry) {
+      if (cleanEntry && !RESERVED_KEYS.has(cleanEntry.key)) {
         bookmarks[cleanEntry.key] = cleanEntry;
       }
     }
   }
   const upsolveIgnored = {};
-  if (src.upsolveIgnored && typeof src.upsolveIgnored === "object") {
+  if (src.upsolveIgnored && typeof src.upsolveIgnored === "object" && !Array.isArray(src.upsolveIgnored)) {
     for (const [k, v] of Object.entries(src.upsolveIgnored)) {
-      if (v && typeof k === "string" && k.trim()) {
-        upsolveIgnored[k.trim()] = true;
+      const cleanK = typeof k === "string" ? k.trim() : "";
+      if (v && SAFE_MAP_KEY_RE.test(cleanK) && !RESERVED_KEYS.has(cleanK)) {
+        upsolveIgnored[cleanK] = true;
+        if (Object.keys(upsolveIgnored).length >= 5000) break;
       }
     }
   }
@@ -219,10 +225,25 @@ export async function loadSettings(storage = getDefaultStorage()) {
 
 let settingsWriteChain = Promise.resolve();
 
-export async function saveSettings(partial, storage = getDefaultStorage()) {
+function commitSettingsChange(computeNext, storage = getDefaultStorage()) {
   const run = settingsWriteChain.then(async () => {
     const current = await loadSettings(storage);
-    const nextRaw = {
+    const nextRaw = await computeNext(current);
+    const merged = sanitizeSettings(nextRaw);
+    await storage.set({ [SETTINGS_KEY]: merged });
+    return merged;
+  });
+  settingsWriteChain = run.catch(() => {});
+  return run;
+}
+
+export async function updateSettings(updater, storage = getDefaultStorage()) {
+  return commitSettingsChange(updater, storage);
+}
+
+export async function saveSettings(partial, storage = getDefaultStorage()) {
+  return commitSettingsChange(
+    (current) => ({
       ...current,
       ...partial,
       enhancements:
@@ -233,23 +254,13 @@ export async function saveSettings(partial, storage = getDefaultStorage()) {
         partial && partial.floatingPanelPosition
           ? { ...current.floatingPanelPosition, ...partial.floatingPanelPosition }
           : current.floatingPanelPosition,
-    };
-    const merged = sanitizeSettings(nextRaw);
-    await storage.set({ [SETTINGS_KEY]: merged });
-    return merged;
-  });
-  settingsWriteChain = run.catch(() => {});
-  return run;
+    }),
+    storage
+  );
 }
 
 export async function resetSettings(storage = getDefaultStorage()) {
-  const run = settingsWriteChain.then(async () => {
-    const fresh = sanitizeSettings(DEFAULT_SETTINGS);
-    await storage.set({ [SETTINGS_KEY]: fresh });
-    return fresh;
-  });
-  settingsWriteChain = run.catch(() => {});
-  return run;
+  return commitSettingsChange(() => DEFAULT_SETTINGS, storage);
 }
 
 export async function loadProblemNote(problemKey, storage = getDefaultStorage()) {
@@ -467,9 +478,18 @@ export function parseAndValidateBackup(rawInput) {
       ? payload.notes
       : {};
 
+  const VALID_NOTE_KEY_RE = /^[a-zA-Z0-9_.:-]{1,64}$/;
+  const FORBIDDEN_NOTE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
   let validNotesCount = 0;
   for (const [k, v] of Object.entries(rawNotes)) {
-    if (String(k || "").trim() && typeof v === "string" && v.trim()) {
+    const cleanKey = String(k || "").trim();
+    if (
+      VALID_NOTE_KEY_RE.test(cleanKey) &&
+      !FORBIDDEN_NOTE_KEYS.has(cleanKey) &&
+      typeof v === "string" &&
+      v.trim()
+    ) {
       validNotesCount += 1;
     }
   }
@@ -517,9 +537,18 @@ export async function importExtensionBackup(
     let importedNotesCount = 0;
 
     const validNoteEntries = new Map();
+    const VALID_NOTE_KEY_RE = /^[a-zA-Z0-9_.:-]{1,64}$/;
+    const FORBIDDEN_NOTE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
     for (const [problemKey, text] of Object.entries(rawNotes)) {
       const cleanKey = String(problemKey || "").trim();
-      if (!cleanKey || typeof text !== "string" || !text.trim()) continue;
+      if (
+        !VALID_NOTE_KEY_RE.test(cleanKey) ||
+        FORBIDDEN_NOTE_KEYS.has(cleanKey) ||
+        typeof text !== "string" ||
+        !text.trim()
+      ) {
+        continue;
+      }
       const fullKey = `${NOTES_PREFIX}${cleanKey}`;
       validNoteEntries.set(fullKey, text);
       toSet[fullKey] = text;

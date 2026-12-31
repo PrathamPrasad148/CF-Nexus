@@ -2,7 +2,7 @@
 
 **Codeforces, evolved.** — Complete Dark / Light / System theme engine, rating and problem analytics, 365-day streak tracking, notification chamber styling, problemset tools, and interactive contest calendar directly inside Codeforces.
 
-[![Version](https://img.shields.io/badge/version-1.1.0-138B55)](https://github.com/PrathamPrasad148/CF-Nexus/releases/tag/v1.1.0)
+[![Version](https://img.shields.io/badge/version-1.1.1-138B55)](https://github.com/PrathamPrasad148/CF-Nexus/releases/tag/v1.1.1)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-36D98B)](#installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -14,8 +14,8 @@
 
 | Channel | Link | Notes |
 | :--- | :--- | :--- |
-| **GitHub Release ZIP (v1.1.0)** | [`CF-Nexus-v1.1.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.1.0/CF-Nexus-v1.1.0.zip) | Ready-to-extract extension package |
-| **Latest Release ZIP** | [`CF-Nexus-v1.1.0.zip` (latest)](https://github.com/PrathamPrasad148/CF-Nexus/releases/latest/download/CF-Nexus-v1.1.0.zip) | Always points to the newest stable ZIP |
+| **GitHub Release ZIP (v1.1.1)** | [`CF-Nexus-v1.1.1.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.1.1/CF-Nexus-v1.1.1.zip) | Ready-to-extract extension package |
+| **Latest Release ZIP** | [`CF-Nexus-v1.1.1.zip` (latest)](https://github.com/PrathamPrasad148/CF-Nexus/releases/latest/download/CF-Nexus-v1.1.1.zip) | Always points to the newest stable ZIP |
 | **GitHub Releases Page** | [All Releases](https://github.com/PrathamPrasad148/CF-Nexus/releases) | Release notes & source archives |
 | **Chrome Web Store** | *Coming soon (not yet published)* | Pending Web Store submission; use the official Release ZIP above meanwhile |
 
@@ -23,15 +23,15 @@
 
 ### Install via Chrome Developer Mode (Load Unpacked)
 
-1. Download [`CF-Nexus-v1.1.0.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.1.0/CF-Nexus-v1.1.0.zip) (use this release ZIP — **not** GitHub's `Source code (zip)` or `Code -> Download ZIP`).
-2. Extract `CF-Nexus-v1.1.0.zip` to a permanent folder (for example, `Extract All...` into `C:\Extensions\CF-Nexus-v1.1.0`). Make sure `manifest.json` sits directly inside the folder you extract. *(If you cloned this repository directly instead of downloading the release ZIP, select the `extension` subfolder inside the repo.)*
+1. Download [`CF-Nexus-v1.1.1.zip`](https://github.com/PrathamPrasad148/CF-Nexus/releases/download/v1.1.1/CF-Nexus-v1.1.1.zip) (use this release ZIP — **not** GitHub's `Source code (zip)` or `Code -> Download ZIP`).
+2. Extract `CF-Nexus-v1.1.1.zip` to a permanent folder (for example, `Extract All...` into `C:\Extensions\CF-Nexus-v1.1.1`). Make sure `manifest.json` sits directly inside the folder you extract. *(If you cloned this repository directly instead of downloading the release ZIP, select the `extension` subfolder inside the repo.)*
 3. Open `chrome://extensions` in your browser.
 4. Enable **Developer mode** using the toggle in the top-right corner.
 5. Click **Load unpacked**.
-6. Select that extracted folder (`CF-Nexus-v1.1.0`, or `extension` if loading from a Git clone) containing `manifest.json`.
+6. Select that extracted folder (`CF-Nexus-v1.1.1`, or `extension` if loading from a Git clone) containing `manifest.json`.
 7. Visit [codeforces.com](https://codeforces.com/), click the floating **NEXUS** badge (or the Chrome toolbar icon), and save your Codeforces handle.
 
-> **Troubleshooting `"Manifest file is missing or unreadable"`:** Make sure you extracted the ZIP (Chrome cannot load `.zip` files directly), downloaded **`CF-Nexus-v1.1.0.zip`** instead of `Source code (zip)`, and selected the folder that directly contains `manifest.json`.
+> **Troubleshooting `"Manifest file is missing or unreadable"`:** Make sure you extracted the ZIP (Chrome cannot load `.zip` files directly), downloaded **`CF-Nexus-v1.1.1.zip`** instead of `Source code (zip)`, and selected the folder that directly contains `manifest.json`.
 
 ### How to Update
 

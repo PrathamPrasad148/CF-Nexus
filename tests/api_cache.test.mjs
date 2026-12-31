@@ -17,6 +17,7 @@ import {
   saveProblemNote,
   saveSettings,
   setCachedEntry,
+  updateSettings,
 } from "../extension/js/shared/storage.js";
 
 function createMemoryStorage({ maxSetBytes = Infinity } = {}) {
@@ -383,4 +384,61 @@ test("tracks notified contest IDs and prunes expired notification markers", asyn
   assert.equal(map["2100"], nowMs);
   const reloaded = await loadNotifiedContests(storage, nowMs);
   assert.equal(reloaded["2100"], nowMs);
+});
+
+test("updateSettings preserves concurrent collection updates across simulated tabs", async () => {
+  const storage = createMemoryStorage();
+  await saveSettings({ handle: "Benq", problemLists: ["To Upsolve"] }, storage);
+
+  await Promise.all([
+    updateSettings(
+      (latest) => ({
+        ...latest,
+        bookmarks: {
+          ...latest.bookmarks,
+          "1950-A": { key: "1950-A", contestId: 1950, index: "A", name: "First", lists: ["To Upsolve"] },
+        },
+      }),
+      storage
+    ),
+    updateSettings(
+      (latest) => ({
+        ...latest,
+        bookmarks: {
+          ...latest.bookmarks,
+          "1950-B": { key: "1950-B", contestId: 1950, index: "B", name: "Second", lists: ["To Upsolve"] },
+        },
+        trackedFriends: [...(latest.trackedFriends || []), "tourist"],
+      }),
+      storage
+    ),
+  ]);
+
+  const finalSettings = await loadSettings(storage);
+  assert.deepEqual(Object.keys(finalSettings.bookmarks).sort(), ["1950-A", "1950-B"]);
+  assert.deepEqual(finalSettings.trackedFriends, ["tourist"]);
+});
+
+test("sanitizeSettings and backup import filter invalid trackedFriends and reserved keys", async () => {
+  const cleaned = sanitizeSettings({
+    trackedFriends: ["Benq", "bad handle!", "tourist", "<script>alert(1)</script>"],
+    upsolveIgnored: { "1950-A": true, "__proto__": true, "bad key with spaces": true },
+  });
+  assert.deepEqual(cleaned.trackedFriends, ["Benq", "tourist"]);
+  assert.deepEqual(Object.keys(cleaned.upsolveIgnored), ["1950-A"]);
+
+  const dest = createMemoryStorage();
+  const payload = {
+    app: "CF-NEXUS",
+    settings: { handle: "Benq" },
+    notes: {
+      "1950-A": "Valid note",
+      "__proto__": "Poison attempt",
+      "../escape": "Invalid path key",
+    },
+  };
+  const imported = await importExtensionBackup(JSON.stringify(payload), dest);
+  assert.equal(imported.importedNotesCount, 1);
+  assert.equal(await loadProblemNote("1950-A", dest), "Valid note");
+  assert.equal(await loadProblemNote("../escape", dest), "");
 });

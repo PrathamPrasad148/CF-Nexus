@@ -1,5 +1,5 @@
 import { analyzeProfile, isContestLiveNow, recommendProblems } from "../shared/analytics.js";
-import { saveSettings } from "../shared/storage.js";
+import { updateSettings } from "../shared/storage.js";
 import { detectLoggedInHandle, escapeHtml, safeCodeforcesUrl, sendBackground } from "./bridge.js";
 
 const BAR_ID = "cfn-problemset-bar";
@@ -37,6 +37,7 @@ export async function mountProblemsetEnhancer({ settings }) {
   let recommendations = [];
   let recsStatus = activeHandle ? "loading" : "idle"; // "idle" | "loading" | "ready" | "error"
   let recsError = "";
+  let liveGuardState = currentSettings.enhancements?.liveContestGuard === false ? "clear" : "checking";
   let liveRoundActive = false;
   let drawerOpen = ""; // "" | "recommended" | "lists" | "distribution"
 
@@ -142,6 +143,8 @@ export async function mountProblemsetEnhancer({ settings }) {
     }
   }
 
+  let appliedSort = "default";
+
   function applyFilterAndSort() {
     const minR = filterState.minRating ? Number.parseInt(filterState.minRating, 10) : null;
     const maxR = filterState.maxRating ? Number.parseInt(filterState.maxRating, 10) : null;
@@ -161,16 +164,21 @@ export async function mountProblemsetEnhancer({ settings }) {
       sorted.sort((a, b) => a.originalIndex - b.originalIndex);
     }
 
+    const needsReorder = filterState.sort !== "default" || appliedSort !== "default";
     for (const r of sorted) {
-      tbody.appendChild(r.tr);
+      if (needsReorder) {
+        tbody.appendChild(r.tr);
+      }
       let show = true;
       if (minR !== null && (r.rating === null || r.rating < minR)) show = false;
       if (maxR !== null && (r.rating === null || r.rating > maxR)) show = false;
       if (tagQ && !r.tags.some((t) => t.includes(tagQ))) show = false;
+      const compactId = `${r.contestId}${r.index}`.toLowerCase();
       if (
         textQ &&
         !r.name.toLowerCase().includes(textQ) &&
-        !r.key.toLowerCase().includes(textQ)
+        !r.key.toLowerCase().includes(textQ) &&
+        !compactId.includes(textQ)
       ) {
         show = false;
       }
@@ -188,6 +196,7 @@ export async function mountProblemsetEnhancer({ settings }) {
       r.tr.style.display = show ? "" : "none";
       if (show) visibleCount += 1;
     }
+    appliedSort = filterState.sort;
 
     const countEl = bar.querySelector("#cfn-ps-visible-count");
     if (countEl) {
@@ -198,8 +207,14 @@ export async function mountProblemsetEnhancer({ settings }) {
   function renderDrawer() {
     if (!drawerOpen) return "";
     if (drawerOpen === "recommended") {
+      if (liveGuardState === "checking") {
+        return `<div class="cfn-empty" style="margin-top:12px">Checking live round status...</div>`;
+      }
       if (liveRoundActive) {
         return `<div class="cfn-empty" style="margin-top:12px">Live-Contest Guard is active: weak-tag recommendations are paused while a Codeforces round is running.</div>`;
+      }
+      if (liveGuardState === "error") {
+        return `<div class="cfn-empty" style="margin-top:12px">Live-Contest Guard: unable to verify active contests; weak-tag recommendations paused.</div>`;
       }
       if (!activeHandle) {
         return `<div class="cfn-empty" style="margin-top:12px">Set your Codeforces handle in the floating NEXUS panel or Settings to generate weak-tag recommendations.</div>`;
@@ -306,19 +321,54 @@ export async function mountProblemsetEnhancer({ settings }) {
     return "";
   }
 
-  function renderBar() {
+  bar.innerHTML = `
+    <div id="cfn-ps-header"></div>
+    <div class="cfn-toolbar">
+      <input class="cfn-input" id="cfn-ps-search" type="search" placeholder="Search ID or name..." style="width:165px" />
+      <input class="cfn-input cfn-mono" id="cfn-ps-min" type="number" step="100" min="800" max="3500" placeholder="Min rating" style="width:120px" />
+      <input class="cfn-input cfn-mono" id="cfn-ps-max" type="number" step="100" min="800" max="3500" placeholder="Max rating" style="width:120px" />
+      <input class="cfn-input" id="cfn-ps-tag" type="text" placeholder="Filter tag (e.g. dp)..." style="width:155px" />
+      <select class="cfn-select" id="cfn-ps-status"></select>
+      <select class="cfn-select" id="cfn-ps-sort">
+        <option value="default">Default Order</option>
+        <option value="rating_asc">Rating ↑</option>
+        <option value="rating_desc">Rating ↓</option>
+        <option value="solved_desc">Most Solved ↓</option>
+      </select>
+      <button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="cfn-ps-reset" type="button">Reset</button>
+    </div>
+    <div id="cfn-ps-drawer"></div>
+  `;
+
+  const headerMount = bar.querySelector("#cfn-ps-header");
+  const drawerMount = bar.querySelector("#cfn-ps-drawer");
+
+  function syncStatusOptions() {
     const listOptions = (currentSettings.problemLists || [])
       .map(
         (l) =>
           `<option value="list:${escapeHtml(l)}" ${filterState.status === `list:${l}` ? "selected" : ""}>List: ${escapeHtml(l)}</option>`
       )
       .join("");
+    const statusSel = bar.querySelector("#cfn-ps-status");
+    if (!statusSel) return;
+    statusSel.innerHTML = `
+      <option value="all" ${filterState.status === "all" ? "selected" : ""}>All Problems</option>
+      <option value="unsolved" ${filterState.status === "unsolved" ? "selected" : ""}>Unsolved Only</option>
+      <option value="solved" ${filterState.status === "solved" ? "selected" : ""}>Solved Only</option>
+      <option value="attempted" ${filterState.status === "attempted" ? "selected" : ""}>Attempted Unsolved</option>
+      <option value="bookmarked" ${filterState.status === "bookmarked" ? "selected" : ""}>Bookmarked</option>
+      ${listOptions}
+    `;
+  }
 
-    bar.innerHTML = `
+  function renderHeader() {
+    const visibleNow = rowMeta.filter((r) => r.tr.style.display !== "none").length;
+    headerMount.innerHTML = `
       <div class="cfn-card-header">
         <div>
           <h2 class="cfn-title">CF NEXUS · Problemset Explorer</h2>
-          <p class="cfn-subtitle" id="cfn-ps-visible-count">${rowMeta.length} / ${rowMeta.length} visible${activeHandle ? ` · Status synced for ${escapeHtml(activeHandle)}` : ""}</p>
+          <p class="cfn-subtitle" id="cfn-ps-visible-count">${visibleNow} / ${rowMeta.length} visible${activeHandle ? ` · Status synced for ${escapeHtml(activeHandle)}` : ""}</p>
         </div>
         <div class="cfn-toolbar">
           <button class="cfn-btn cfn-btn-sm ${drawerOpen === "recommended" ? "cfn-btn-primary" : ""}" data-cfn-drawer="recommended" type="button">Recommended</button>
@@ -326,124 +376,125 @@ export async function mountProblemsetEnhancer({ settings }) {
           <button class="cfn-btn cfn-btn-sm ${drawerOpen === "distribution" ? "cfn-btn-primary" : ""}" data-cfn-drawer="distribution" type="button">Difficulty Stats</button>
         </div>
       </div>
-
-      <div class="cfn-toolbar">
-        <input class="cfn-input" id="cfn-ps-search" type="search" placeholder="Search ID or name..." value="${escapeHtml(filterState.search)}" style="width:165px" />
-        <input class="cfn-input cfn-mono" id="cfn-ps-min" type="number" step="100" min="800" max="3500" placeholder="Min rating" value="${escapeHtml(filterState.minRating)}" style="width:120px" />
-        <input class="cfn-input cfn-mono" id="cfn-ps-max" type="number" step="100" min="800" max="3500" placeholder="Max rating" value="${escapeHtml(filterState.maxRating)}" style="width:120px" />
-        <input class="cfn-input" id="cfn-ps-tag" type="text" placeholder="Filter tag (e.g. dp)..." value="${escapeHtml(filterState.tag)}" style="width:155px" />
-        <select class="cfn-select" id="cfn-ps-status">
-          <option value="all" ${filterState.status === "all" ? "selected" : ""}>All Problems</option>
-          <option value="unsolved" ${filterState.status === "unsolved" ? "selected" : ""}>Unsolved Only</option>
-          <option value="solved" ${filterState.status === "solved" ? "selected" : ""}>Solved Only</option>
-          <option value="attempted" ${filterState.status === "attempted" ? "selected" : ""}>Attempted Unsolved</option>
-          <option value="bookmarked" ${filterState.status === "bookmarked" ? "selected" : ""}>Bookmarked</option>
-          ${listOptions}
-        </select>
-        <select class="cfn-select" id="cfn-ps-sort">
-          <option value="default" ${filterState.sort === "default" ? "selected" : ""}>Default Order</option>
-          <option value="rating_asc" ${filterState.sort === "rating_asc" ? "selected" : ""}>Rating ↑</option>
-          <option value="rating_desc" ${filterState.sort === "rating_desc" ? "selected" : ""}>Rating ↓</option>
-          <option value="solved_desc" ${filterState.sort === "solved_desc" ? "selected" : ""}>Most Solved ↓</option>
-        </select>
-        <button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="cfn-ps-reset" type="button">Reset</button>
-      </div>
-      ${renderDrawer()}
     `;
-
-    bar.querySelector("#cfn-ps-search")?.addEventListener("input", (e) => {
-      filterState.search = e.target.value;
-      applyFilterAndSort();
-    });
-    bar.querySelector("#cfn-ps-min")?.addEventListener("input", (e) => {
-      filterState.minRating = e.target.value;
-      applyFilterAndSort();
-    });
-    bar.querySelector("#cfn-ps-max")?.addEventListener("input", (e) => {
-      filterState.maxRating = e.target.value;
-      applyFilterAndSort();
-    });
-    bar.querySelector("#cfn-ps-tag")?.addEventListener("input", (e) => {
-      filterState.tag = e.target.value;
-      applyFilterAndSort();
-    });
-    bar.querySelector("#cfn-ps-status")?.addEventListener("change", (e) => {
-      filterState.status = e.target.value;
-      applyFilterAndSort();
-    });
-    bar.querySelector("#cfn-ps-sort")?.addEventListener("change", (e) => {
-      filterState.sort = e.target.value;
-      applyFilterAndSort();
-    });
-    bar.querySelector("#cfn-ps-reset")?.addEventListener("click", () => {
-      filterState.minRating = "";
-      filterState.maxRating = "";
-      filterState.tag = "";
-      filterState.search = "";
-      filterState.status = "all";
-      filterState.sort = "default";
-      renderBar();
-      applyFilterAndSort();
-    });
-
-    for (const btn of bar.querySelectorAll("[data-cfn-drawer]")) {
+    for (const btn of headerMount.querySelectorAll("[data-cfn-drawer]")) {
       btn.addEventListener("click", () => {
         const target = btn.dataset.cfnDrawer;
         drawerOpen = drawerOpen === target ? "" : target;
-        renderBar();
+        renderHeader();
+        renderDrawerSection({ preserveListInput: false });
       });
     }
+  }
 
-    bar.querySelector("#cfn-ps-new-list-form")?.addEventListener("submit", async (e) => {
+  function renderDrawerSection({ preserveListInput = true } = {}) {
+    const listInp = drawerMount.querySelector("#cfn-ps-new-list-input");
+    if (preserveListInput && listInp && document.activeElement === listInp) {
+      return;
+    }
+    drawerMount.innerHTML = renderDrawer();
+
+    drawerMount.querySelector("#cfn-ps-new-list-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const val = bar.querySelector("#cfn-ps-new-list-input")?.value?.trim();
+      const val = drawerMount.querySelector("#cfn-ps-new-list-input")?.value?.trim();
       if (!val) return;
-      const nextLists = Array.from(new Set([...(currentSettings.problemLists || []), val]));
-      currentSettings = await saveSettings({ problemLists: nextLists });
-      renderBar();
+      currentSettings = await updateSettings((latest) => ({
+        ...latest,
+        problemLists: Array.from(new Set([...(latest.problemLists || []), val])),
+      }));
+      syncStatusOptions();
+      renderDrawerSection({ preserveListInput: false });
     });
 
-    for (const rm of bar.querySelectorAll("[data-cfn-rm-bm]")) {
+    for (const rm of drawerMount.querySelectorAll("[data-cfn-rm-bm]")) {
       rm.addEventListener("click", async () => {
         const k = rm.dataset.cfnRmBm;
-        const nextBm = { ...(currentSettings.bookmarks || {}) };
-        delete nextBm[k];
-        currentSettings = await saveSettings({ bookmarks: nextBm });
+        currentSettings = await updateSettings((latest) => {
+          const nextBm = { ...(latest.bookmarks || {}) };
+          delete nextBm[k];
+          return { ...latest, bookmarks: nextBm };
+        });
         refreshRowMarkers();
-        renderBar();
+        renderHeader();
+        renderDrawerSection({ preserveListInput: false });
         applyFilterAndSort();
       });
     }
-
-    const visibleNow = rowMeta.filter((r) => r.tr.style.display !== "none").length;
-    const countEl = bar.querySelector("#cfn-ps-visible-count");
-    if (countEl) {
-      countEl.textContent = `${visibleNow} / ${rowMeta.length} visible${activeHandle ? ` · Status synced for ${activeHandle}` : ""}`;
-    }
   }
+
+  function renderBar() {
+    syncStatusOptions();
+    renderHeader();
+    renderDrawerSection({ preserveListInput: true });
+  }
+
+  syncStatusOptions();
+
+  bar.querySelector("#cfn-ps-search")?.addEventListener("input", (e) => {
+    filterState.search = e.target.value;
+    applyFilterAndSort();
+  });
+  bar.querySelector("#cfn-ps-min")?.addEventListener("input", (e) => {
+    filterState.minRating = e.target.value;
+    applyFilterAndSort();
+  });
+  bar.querySelector("#cfn-ps-max")?.addEventListener("input", (e) => {
+    filterState.maxRating = e.target.value;
+    applyFilterAndSort();
+  });
+  bar.querySelector("#cfn-ps-tag")?.addEventListener("input", (e) => {
+    filterState.tag = e.target.value;
+    applyFilterAndSort();
+  });
+  bar.querySelector("#cfn-ps-status")?.addEventListener("change", (e) => {
+    filterState.status = e.target.value;
+    applyFilterAndSort();
+  });
+  bar.querySelector("#cfn-ps-sort")?.addEventListener("change", (e) => {
+    filterState.sort = e.target.value;
+    applyFilterAndSort();
+  });
+  bar.querySelector("#cfn-ps-reset")?.addEventListener("click", () => {
+    filterState.minRating = "";
+    filterState.maxRating = "";
+    filterState.tag = "";
+    filterState.search = "";
+    filterState.status = "all";
+    filterState.sort = "default";
+    bar.querySelector("#cfn-ps-search").value = "";
+    bar.querySelector("#cfn-ps-min").value = "";
+    bar.querySelector("#cfn-ps-max").value = "";
+    bar.querySelector("#cfn-ps-tag").value = "";
+    bar.querySelector("#cfn-ps-status").value = "all";
+    bar.querySelector("#cfn-ps-sort").value = "default";
+    applyFilterAndSort();
+  });
 
   // Row bookmark click handlers
   for (const r of rowMeta) {
     r.bmBtn.addEventListener("click", async () => {
-      const nextBm = { ...(currentSettings.bookmarks || {}) };
-      if (nextBm[r.key]) {
-        delete nextBm[r.key];
-      } else {
-        const defaultList = currentSettings.problemLists?.[0] || "To Upsolve";
-        nextBm[r.key] = {
-          key: r.key,
-          contestId: r.contestId,
-          index: r.index,
-          name: r.name,
-          rating: r.rating,
-          tags: r.tags,
-          lists: [defaultList],
-          savedAt: Date.now(),
-        };
-      }
-      currentSettings = await saveSettings({ bookmarks: nextBm });
+      currentSettings = await updateSettings((latest) => {
+        const nextBm = { ...(latest.bookmarks || {}) };
+        if (nextBm[r.key]) {
+          delete nextBm[r.key];
+        } else {
+          const defaultList = latest.problemLists?.[0] || "To Upsolve";
+          nextBm[r.key] = {
+            key: r.key,
+            contestId: r.contestId,
+            index: r.index,
+            name: r.name,
+            rating: r.rating,
+            tags: r.tags,
+            lists: [defaultList],
+            savedAt: Date.now(),
+          };
+        }
+        return { ...latest, bookmarks: nextBm };
+      });
       refreshRowMarkers();
-      renderBar();
+      renderHeader();
+      if (drawerOpen === "lists") renderDrawerSection({ preserveListInput: true });
     });
   }
 
@@ -456,9 +507,12 @@ export async function mountProblemsetEnhancer({ settings }) {
     try {
       const contestRes = await sendBackground("CFN_GET_CONTEST_LIST", { gym: false });
       liveRoundActive = Boolean(isContestLiveNow(contestRes.data || []));
+      liveGuardState = liveRoundActive ? "live" : "clear";
     } catch {
       liveRoundActive = false;
+      liveGuardState = "error";
     }
+    if (drawerOpen === "recommended") renderDrawerSection();
   }
 
   if (activeHandle) {
@@ -470,7 +524,7 @@ export async function mountProblemsetEnhancer({ settings }) {
       refreshRowMarkers();
       applyFilterAndSort();
 
-      if (!liveRoundActive) {
+      if (liveGuardState === "clear") {
         const ps = await sendBackground("CFN_GET_PROBLEMSET");
         recommendations = recommendProblems({
           problemset: ps.data,
@@ -479,11 +533,11 @@ export async function mountProblemsetEnhancer({ settings }) {
         });
       }
       recsStatus = "ready";
-      if (drawerOpen) renderBar();
+      if (drawerOpen) renderDrawerSection();
     } catch (err) {
       recsStatus = "error";
       recsError = err?.message || "Failed to load recommendations.";
-      if (drawerOpen) renderBar();
+      if (drawerOpen) renderDrawerSection();
     }
   }
 }

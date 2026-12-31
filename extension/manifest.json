@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CF NEXUS",
   "short_name": "CF NEXUS",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Codeforces, evolved. Theme engine, Warroom analytics, Streak heatmap, Upsolve queue, Contest reminders, Practice ladders & problem/contest tools directly inside Codeforces.",
   "permissions": [
     "storage",

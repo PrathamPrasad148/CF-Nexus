@@ -26,6 +26,7 @@ import {
   parseAndValidateBackup,
   resetSettings,
   saveSettings,
+  updateSettings,
 } from "./shared/storage.js";
 import { analyzeStreak } from "./shared/streak.js";
 import { ACCENT_PRESETS, initThemeController } from "./shared/theme.js";
@@ -80,6 +81,7 @@ const state = {
   compareHandle: "",
   compareLoading: false,
   compareError: "",
+  compareReqSeq: 0,
   comparison: null,
   cacheSummary: null,
   settingsMessage: "",
@@ -88,7 +90,29 @@ const state = {
   profileReqSeq: 0,
   activeProfileLoad: null,
   activeProfileHandle: "",
+  renderedCalendarSig: "",
 };
+
+function invalidateActiveProfile({ clearData = true } = {}) {
+  state.profileReqSeq += 1;
+  state.compareReqSeq += 1;
+  state.activeProfileLoad = null;
+  state.activeProfileHandle = "";
+  state.loading = false;
+  state.compareLoading = false;
+  if (clearData) {
+    state.bundle = null;
+    state.analysis = null;
+    state.streak = null;
+    state.comparison = null;
+    state.recommendations = [];
+    state.recommendationsLoaded = false;
+    state.recommendationsError = "";
+    state.error = "";
+    state.compareError = "";
+    state.renderedCalendarSig = "";
+  }
+}
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -97,6 +121,11 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function safeCodeforcesUrl(url) {
+  if (typeof url !== "string") return "https://codeforces.com";
+  return url.startsWith("https://codeforces.com/") ? url : "https://codeforces.com";
 }
 
 function formatSigned(num) {
@@ -300,7 +329,7 @@ function renderWarroom() {
                   .slice(0, 10)
                   .map(
                     (p) => `<tr>
-                      <td><a href="${p.url}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                      <td><a href="${escapeHtml(safeCodeforcesUrl(p.url))}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
                       <td class="cfn-mono">${escapeHtml(p.rating ?? "—")}</td>
                       <td>${p.matchedWeakTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ")}</td>
                       <td>${p.previouslyAttempted ? `<span class="cfn-pill cfn-pill-tried">Attempted</span>` : `<span class="cfn-pill cfn-pill-ok">Recommended</span>`}</td>
@@ -334,6 +363,14 @@ function renderCompare() {
   if (!state.analysis) {
     renderProfileFallback("Profile Comparison");
     return;
+  }
+
+  const prevInp = dom.main.querySelector("#dash-cmp-input");
+  const hadCmpFocus = prevInp && document.activeElement === prevInp;
+  const cmpSelStart = hadCmpFocus ? prevInp.selectionStart : null;
+  const cmpSelEnd = hadCmpFocus ? prevInp.selectionEnd : null;
+  if (prevInp && !state.compareLoading) {
+    state.compareHandle = prevInp.value;
   }
 
   let bodyHtml = `<div class="cfn-empty">Enter another Codeforces handle above to compare profiles side-by-side.</div>`;
@@ -395,24 +432,37 @@ function renderCompare() {
       renderCompare();
       return;
     }
+    const cmpSeq = (state.compareReqSeq += 1);
     state.compareHandle = opp;
     state.compareLoading = true;
     state.compareError = "";
     renderCompare();
     try {
       const oppBundle = await sendBg("CFN_GET_PROFILE_BUNDLE", { handle: opp });
+      if (cmpSeq !== state.compareReqSeq) return;
       const oppAnalysis = analyzeProfile(oppBundle);
       const oppStreak = analyzeStreak(oppBundle.submissions, { dailyGoal: state.settings.dailyGoal });
       state.comparison = compareProfiles(state.analysis, state.streak, oppAnalysis, oppStreak);
       state.settings = await saveSettings({ compareHandle: oppAnalysis.profile.handle });
     } catch (err) {
+      if (cmpSeq !== state.compareReqSeq) return;
       state.compareError = err.message;
       state.comparison = null;
     } finally {
-      state.compareLoading = false;
-      renderCompare();
+      if (cmpSeq === state.compareReqSeq) {
+        state.compareLoading = false;
+        renderCompare();
+      }
     }
   });
+
+  if (hadCmpFocus) {
+    const restored = dom.main.querySelector("#dash-cmp-input");
+    restored?.focus();
+    if (cmpSelStart !== null && cmpSelEnd !== null) {
+      restored?.setSelectionRange?.(cmpSelStart, cmpSelEnd);
+    }
+  }
 
   if (state.comparison) {
     renderRatingHistoryChart(
@@ -491,11 +541,11 @@ function renderStreak() {
   });
 }
 
-async function ensureContestsLoaded() {
+async function ensureContestsLoaded({ rerenderOnStart = true } = {}) {
   if (state.contests || state.contestsLoading) return;
   state.contestsLoading = true;
   state.contestsError = "";
-  if (state.tab === "calendar" || state.tab === "practice") renderActiveTab();
+  if (rerenderOnStart && state.tab === "calendar") renderCalendarTab();
   try {
     const res = await sendBg("CFN_GET_CONTEST_LIST", { gym: false });
     state.contests = res.data || [];
@@ -503,15 +553,19 @@ async function ensureContestsLoaded() {
     state.contestsError = err.message || "Failed to load Codeforces contest list.";
   } finally {
     state.contestsLoading = false;
-    if (state.tab === "calendar" || state.tab === "practice") renderActiveTab();
+    if (state.tab === "calendar") {
+      renderCalendarTab();
+    } else if (state.tab === "practice" && state.practiceSubTab === "upsolve") {
+      refreshPracticePreservingFocus();
+    }
   }
 }
 
-async function ensureProblemsetLoaded() {
+async function ensureProblemsetLoaded({ rerenderOnStart = true } = {}) {
   if (state.problemset || state.problemsetLoading) return;
   state.problemsetLoading = true;
   state.problemsetError = "";
-  if (state.tab === "practice") renderPracticeTab();
+  if (rerenderOnStart && state.tab === "practice") renderPracticeTab();
   try {
     const res = await sendBg("CFN_GET_PROBLEMSET", { forceRefresh: false });
     state.problemset = res.data || [];
@@ -519,7 +573,34 @@ async function ensureProblemsetLoaded() {
     state.problemsetError = err.message || "Failed to load Codeforces problemset.";
   } finally {
     state.problemsetLoading = false;
-    if (state.tab === "practice") renderPracticeTab();
+    if (state.tab === "practice") {
+      refreshPracticePreservingFocus();
+    }
+  }
+}
+
+function refreshPracticePreservingFocus() {
+  if (state.tab !== "practice") return;
+  const active = document.activeElement;
+  const activeId =
+    active && dom.main.contains(active) && active.id && /^(cfn-up-|cfn-lad-|cfn-mash-)/.test(active.id)
+      ? active.id
+      : null;
+  const selStart = activeId ? active.selectionStart : null;
+  const selEnd = activeId ? active.selectionEnd : null;
+  renderPracticeTab();
+  if (activeId) {
+    const nextEl = dom.main.querySelector(`#${activeId}`);
+    if (nextEl) {
+      nextEl.focus();
+      if (typeof selStart === "number" && typeof selEnd === "number") {
+        try {
+          nextEl.setSelectionRange(selStart, selEnd);
+        } catch {
+          // Ignore non-text inputs (e.g. type="number").
+        }
+      }
+    }
   }
 }
 
@@ -534,25 +615,30 @@ function formatClockSeconds(sec) {
 }
 
 async function toggleBookmarkItem(item, btnEl = null) {
-  const nextBm = { ...(state.settings.bookmarks || {}) };
-  if (nextBm[item.key]) {
-    delete nextBm[item.key];
-  } else {
-    const defaultList = state.settings.problemLists?.[0] || "To Upsolve";
-    nextBm[item.key] = {
-      key: item.key,
-      contestId: item.contestId,
-      index: item.index,
-      name: item.name,
-      rating: item.rating ?? null,
-      tags: item.tags || [],
-      lists: [defaultList],
-      savedAt: Date.now(),
-    };
-  }
-  state.settings = await saveSettings({ bookmarks: nextBm });
+  let isBookmarkedNow = false;
+  state.settings = await updateSettings((latest) => {
+    const nextBm = { ...(latest.bookmarks || {}) };
+    if (nextBm[item.key]) {
+      delete nextBm[item.key];
+      isBookmarkedNow = false;
+    } else {
+      const defaultList = latest.problemLists?.[0] || "To Upsolve";
+      nextBm[item.key] = {
+        key: item.key,
+        contestId: item.contestId,
+        index: item.index,
+        name: item.name,
+        rating: item.rating ?? null,
+        tags: item.tags || [],
+        lists: [defaultList],
+        savedAt: Date.now(),
+      };
+      isBookmarkedNow = true;
+    }
+    return { ...latest, bookmarks: nextBm };
+  });
   if (btnEl && document.body.contains(btnEl)) {
-    btnEl.textContent = nextBm[item.key] ? "★" : "☆";
+    btnEl.textContent = isBookmarkedNow ? "★" : "☆";
   } else {
     renderPracticeTab();
   }
@@ -569,10 +655,12 @@ function filterUpsolveContests(queue) {
         if (state.upsolveFilter !== "all" && p.status !== state.upsolveFilter) return false;
         if (minR !== null && !Number.isNaN(minR) && (typeof p.rating !== "number" || p.rating < minR)) return false;
         if (maxR !== null && !Number.isNaN(maxR) && (typeof p.rating !== "number" || p.rating > maxR)) return false;
+        const compactId = `${p.contestId}${p.index}`.toLowerCase();
         if (
           qLower &&
           !p.name.toLowerCase().includes(qLower) &&
           !p.key.toLowerCase().includes(qLower) &&
+          !compactId.includes(qLower) &&
           !c.contestName.toLowerCase().includes(qLower)
         ) {
           return false;
@@ -606,7 +694,7 @@ function buildUpsolveResultsHtml(filteredContests, bookmarks) {
               .map((p) => {
                 const isBm = Boolean(bookmarks?.[p.key]);
                 return `<tr>
-                  <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                  <td><a href="${escapeHtml(safeCodeforcesUrl(p.url))}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
                   <td class="cfn-mono">${escapeHtml(p.rating ?? "—")}</td>
                   <td>${
                     p.status === "attempted_failed"
@@ -630,10 +718,10 @@ function buildUpsolveResultsHtml(filteredContests, bookmarks) {
 function renderPracticeTab() {
   if (state.tab !== "practice") return;
   if (!state.problemset && !state.problemsetLoading && !state.problemsetError) {
-    ensureProblemsetLoaded();
+    ensureProblemsetLoaded({ rerenderOnStart: false });
   }
   if (!state.contests && !state.contestsLoading && !state.contestsError) {
-    ensureContestsLoaded();
+    ensureContestsLoaded({ rerenderOnStart: false });
   }
 
   const subTabs = [
@@ -751,7 +839,7 @@ function renderPracticeTab() {
                       const isBm = Boolean(state.settings.bookmarks?.[p.key]);
                       return `<tr>
                         <td class="cfn-mono">${idx + 1}</td>
-                        <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                        <td><a href="${escapeHtml(safeCodeforcesUrl(p.url))}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
                         <td class="cfn-mono">${escapeHtml(p.rating)}</td>
                         <td class="cfn-mono">${p.solvedCount.toLocaleString()}</td>
                         <td>${
@@ -827,7 +915,7 @@ function renderPracticeTab() {
                       const isBm = Boolean(state.settings.bookmarks?.[p.key]);
                       return `<tr>
                         <td class="cfn-mono" style="font-weight:700">${escapeHtml(p.slotLabel)}</td>
-                        <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                        <td><a href="${escapeHtml(safeCodeforcesUrl(p.url))}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
                         <td class="cfn-mono">${escapeHtml(p.rating)}</td>
                         <td>${p.tags.slice(0, 3).map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ")}</td>
                         <td><button type="button" class="cfn-btn cfn-btn-sm cfn-btn-ghost" data-prac-bm="${escapeHtml(p.key)}">${isBm ? "★" : "☆"}</button></td>
@@ -873,8 +961,10 @@ function renderPracticeTab() {
     for (const dis of scope.querySelectorAll("[data-up-dismiss]")) {
       dis.addEventListener("click", async () => {
         const k = dis.dataset.upDismiss;
-        const nextIgnored = { ...(state.settings.upsolveIgnored || {}), [k]: true };
-        state.settings = await saveSettings({ upsolveIgnored: nextIgnored });
+        state.settings = await updateSettings((latest) => ({
+          ...latest,
+          upsolveIgnored: { ...(latest.upsolveIgnored || {}), [k]: true },
+        }));
         renderPracticeTab();
       });
     }
@@ -1019,7 +1109,7 @@ function renderPracticeTab() {
 function renderCalendarTab() {
   if (state.tab !== "calendar") return;
   if (!state.contests && !state.contestsLoading && !state.contestsError) {
-    ensureContestsLoaded();
+    ensureContestsLoaded({ rerenderOnStart: false });
   }
   if (state.contestsLoading && !state.contests) {
     dom.main.innerHTML = `<div class="cfn-card"><span class="cfn-spinner"></span> Loading Codeforces contest calendar...</div>`;
@@ -1039,6 +1129,10 @@ function renderCalendarTab() {
     });
     return;
   }
+  const calSig = `${state.settings?.handle || ""}:${state.bundle?.submissions?.length || 0}:${state.contests?.length || 0}`;
+  if (state.renderedCalendarSig === calSig && dom.main.querySelector("#dash-calendar-mount .cfn-cal")) {
+    return;
+  }
   dom.main.innerHTML = `
     <div class="cfn-card">
       <div class="cfn-card-header">
@@ -1056,6 +1150,7 @@ function renderCalendarTab() {
     submissions: state.bundle?.submissions || [],
     tooltipEl: dom.tooltip,
   });
+  state.renderedCalendarSig = calSig;
 }
 
 function formatCacheSummaryText(cacheSummary) {
@@ -1334,14 +1429,25 @@ function renderSettings() {
     if (!state.pendingImport) return;
     const rawText = state.pendingImport.rawText;
     try {
+      const prevHandle = state.settings?.handle || "";
       const res = await sendBg("CFN_IMPORT_BACKUP", { payload: rawText, mode: "replace" }).catch(
         () => importExtensionBackup(rawText, undefined, { mode: "replace" })
       );
       state.pendingImport = null;
       state.settings = res.settings;
+      state.compareHandle = res.settings.compareHandle || "";
+      state.renderedCalendarSig = "";
       await themeController.setThemeMode(res.settings.themeMode);
       state.settingsMessage = `Restored settings + ${res.importedNotesCount} notes`;
       syncHeaderControls();
+      const handleChanged = (res.settings.handle || "").toLowerCase() !== prevHandle.toLowerCase();
+      if (!res.settings.handle || handleChanged) {
+        invalidateActiveProfile();
+      } else if (state.bundle) {
+        state.streak = analyzeStreak(state.bundle.submissions, {
+          dailyGoal: state.settings.dailyGoal,
+        });
+      }
       if (res.settings.handle) {
         await loadProfile(false);
       }
@@ -1362,8 +1468,18 @@ function renderSettings() {
     if (state.settings.handle) {
       await loadProfile(true);
       state.settingsMessage = "Profile cache refreshed";
+      sendBg("CFN_GET_CACHE_SUMMARY")
+        .then((summary) => {
+          state.cacheSummary = summary;
+          const el = dom.main.querySelector("#set-cache-summary");
+          if (state.tab === "settings" && el) el.textContent = formatCacheSummaryText(summary);
+        })
+        .catch(() => {});
+      const formFocused = dom.main.querySelector("#dash-settings-form")?.contains(document.activeElement);
+      if (state.tab === "settings" && !formFocused) {
+        renderSettings();
+      }
     }
-    renderSettings();
   });
 
   dom.main.querySelector("#set-reset-all")?.addEventListener("click", () => {
@@ -1380,23 +1496,16 @@ function renderSettings() {
 
   dom.main.querySelector("#set-confirm-reset")?.addEventListener("click", async () => {
     state.confirmingReset = false;
+    invalidateActiveProfile();
     state.settings = await resetSettings();
     await themeController.setThemeMode(state.settings.themeMode);
     sendBg("CFN_SYNC_REMINDERS", { fireDue: false }).catch(() => {});
-    state.bundle = null;
-    state.analysis = null;
-    state.streak = null;
-    state.comparison = null;
-    state.recommendations = [];
-    state.recommendationsLoaded = false;
-    state.recommendationsError = "";
     state.mashupResult = null;
     state.compareHandle = "";
-    state.error = "";
-    state.compareError = "";
     state.cacheSummary = null;
     state.settingsMessage = "Settings reset to defaults";
     syncHeaderControls();
+    renderStatus();
     renderSettings();
   });
 
@@ -1413,6 +1522,12 @@ function renderSettings() {
       .split(",")
       .map((x) => x.trim())
       .filter(Boolean);
+    const badFriend = trackedFriends.find((h) => !isValidHandleSyntax(h));
+    if (badFriend) {
+      state.settingsMessage = `Invalid friend handle syntax: ${badFriend}`;
+      renderSettings();
+      return;
+    }
     const dailyGoal = Number.parseInt(dom.main.querySelector("#set-goal")?.value || "2", 10);
     const heatmapMetric = dom.main.querySelector("#set-hm-metric")?.value || "unique";
     const corner = dom.main.querySelector("#set-panel-corner")?.value || "bottom-right";
@@ -1446,16 +1561,11 @@ function renderSettings() {
     syncHeaderControls();
 
     if (handleChanged) {
-      state.bundle = null;
-      state.analysis = null;
-      state.streak = null;
-      state.comparison = null;
-      state.recommendations = [];
-      state.recommendationsLoaded = false;
-      state.recommendationsError = "";
-      state.error = "";
+      invalidateActiveProfile();
       if (nextHandle) {
         await loadProfile(false);
+      } else {
+        renderStatus();
       }
     } else if (state.bundle) {
       state.streak = analyzeStreak(state.bundle.submissions, {
@@ -1493,6 +1603,19 @@ function renderActiveTab() {
   else if (state.tab === "settings") renderSettings();
 }
 
+function refreshVisibleTabNonDestructively() {
+  syncHeaderControls();
+  renderStatus();
+  if (state.tab === "settings" && dom.main.querySelector("#dash-settings-form")) {
+    return;
+  }
+  if (state.tab === "practice") {
+    refreshPracticePreservingFocus();
+    return;
+  }
+  renderActiveTab();
+}
+
 async function loadProfile(forceRefresh = false) {
   const handle = state.settings?.handle;
   if (!handle) {
@@ -1513,7 +1636,7 @@ async function loadProfile(forceRefresh = false) {
   state.error = "";
   state.recommendationsLoaded = false;
   state.recommendationsError = "";
-  renderActiveTab();
+  refreshVisibleTabNonDestructively();
 
   const run = (async () => {
     try {
@@ -1523,7 +1646,7 @@ async function loadProfile(forceRefresh = false) {
       state.analysis = analyzeProfile(bundle);
       state.streak = analyzeStreak(bundle.submissions, { dailyGoal: state.settings.dailyGoal });
       state.loading = false;
-      renderActiveTab();
+      refreshVisibleTabNonDestructively();
 
       try {
         const ps = await sendBg("CFN_GET_PROBLEMSET", { forceRefresh: false });
@@ -1546,7 +1669,7 @@ async function loadProfile(forceRefresh = false) {
       if (reqSeq !== state.profileReqSeq) return;
       state.loading = false;
       state.error = err.message || "Failed to load Codeforces profile.";
-      renderActiveTab();
+      refreshVisibleTabNonDestructively();
     } finally {
       if (state.activeProfileLoad === run) {
         state.activeProfileLoad = null;
@@ -1588,7 +1711,10 @@ async function init() {
     btn.addEventListener("click", async () => {
       await themeController.setThemeMode(btn.dataset.dashTheme);
       state.settings = await loadSettings();
-      renderActiveTab();
+      syncHeaderControls();
+      for (const sBtn of dom.main.querySelectorAll("[data-set-theme]")) {
+        sBtn.classList.toggle("is-active", sBtn.dataset.setTheme === state.settings.themeMode);
+      }
     });
   }
 
@@ -1606,18 +1732,19 @@ async function init() {
       const prevHandle = state.settings?.handle || "";
       state.settings = next;
       syncHeaderControls();
-      if (next.handle && next.handle.toLowerCase() !== prevHandle.toLowerCase()) {
-        state.bundle = null;
-        state.analysis = null;
-        state.streak = null;
-        state.comparison = null;
-        state.recommendations = [];
-        state.recommendationsLoaded = false;
-        state.recommendationsError = "";
-        state.error = "";
-        loadProfile(false);
+      if ((next.handle || "").toLowerCase() !== prevHandle.toLowerCase()) {
+        invalidateActiveProfile();
+        if (next.handle) {
+          loadProfile(false);
+        } else {
+          renderStatus();
+          renderActiveTab();
+        }
       } else if (state.tab === "settings" && !state.confirmingReset && !state.pendingImport) {
-        renderSettings();
+        const formFocused = dom.main.querySelector("#dash-settings-form")?.contains(document.activeElement);
+        if (!formFocused) {
+          renderSettings();
+        }
       }
     });
   }

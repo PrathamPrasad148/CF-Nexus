@@ -2,6 +2,17 @@
 
 All notable changes to **CF Nexus** are documented in this file.
 
+## [1.1.1] - 2026-12-31
+
+Reliability, security, concurrency, and input-validation hardening across the extension.
+
+### Fixed
+- **Backup Validation & Confirmation Guards (`storage.js`, `dashboard.js`)**: Strictly requires `app === "CF-NEXUS"` and valid `settings` object on JSON restore, rejects reserved/malformed note and `upsolveIgnored` keys, validates bookmark fields (`contestId`, alphanumeric `index`, `rating`), and adds inline confirmation prompts before backup restore or **Reset All Settings**.
+- **Cross-Tab Storage Atomicity (`storage.js`, `problem-enhancer.js`, `problemset-enhancer.js`, `contest-enhancer.js`, `dashboard.js`)**: Introduced serialized `updateSettings()` updates so concurrent bookmark, personal list, tracked-friend, and upsolve dismissal changes across open tabs no longer overwrite each other.
+- **API & Mid-Load Race Guards (`api.js`, `background.js`, `dashboard.js`, `problem-enhancer.js`, `problemset-enhancer.js`, `profile-enhancer.js`, `floating-panel.js`, `contest-enhancer.js`)**: Preserves fetched submissions when storage quota rejects caching; serializes `syncContestReminders` via `reminderSyncChain`; enforces fail-closed Live-Contest Guard checks before revealing problem tags/related/recommended links; adds explicit loading/empty/error states and Retry/Change Handle controls; eliminates focus/scroll/input disruption during delayed API completions; and adds a loading spinner + sequence guard to the expandable `/contests` calendar drawer.
+- **XSS, Handle Validation & Search (`charts.js`, `problemset-enhancer.js`, `contest-enhancer.js`, `dashboard.js`)**: Escapes legend/problem/URL metadata across all HTML templates, validates Codeforces handle syntax when adding tracked friends in Settings and Standings, and matches compact problem IDs (e.g. `1950F`) in Problemset and Upsolve search bars.
+- **Mobile Layout & Dynamic Versioning (`nexus-ui.css`, `app-pages.css`, `popup.html`, `popup.js`)**: Fixes horizontal overflow at `390px` across all Dashboard tabs and populates the popup version badge dynamically from `manifest.json`.
+
 ## [1.1.0] - 2026-12-31
 
 Contest-day safety, contest reminders, portable backups, and post-contest practice suite.

@@ -2,6 +2,15 @@ import { getRankTier } from "./analytics.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function el(tag, attrs = {}, text = null) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -133,8 +142,8 @@ export function renderRatingHistoryChart(
   summaryParts.push(`<span>Contests:<span class="cfn-pr-stat-val">${sortedPrimary.length}</span></span>`);
   if (hasSecondary) {
     summaryParts.push(
-      `<span class="cfn-ratings-legend-item" style="margin-left:auto"><span class="cfn-tags-swatch" style="background:var(--cfn-accent)"></span><span>${primaryLabel}</span></span>` +
-        `<span class="cfn-ratings-legend-item"><span class="cfn-tags-swatch" style="background:var(--cfn-info)"></span><span>${secondaryLabel}</span></span>`
+      `<span class="cfn-ratings-legend-item" style="margin-left:auto"><span class="cfn-tags-swatch" style="background:var(--cfn-accent)"></span><span>${escapeHtml(primaryLabel)}</span></span>` +
+        `<span class="cfn-ratings-legend-item"><span class="cfn-tags-swatch" style="background:var(--cfn-info)"></span><span>${escapeHtml(secondaryLabel)}</span></span>`
     );
   }
   summaryEl.innerHTML = summaryParts.join("");

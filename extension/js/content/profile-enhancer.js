@@ -53,6 +53,7 @@ export async function mountProfileEnhancer({ handle, settings }) {
   let currentSettings = { ...settings };
   let state = {
     loading: true,
+    refreshing: false,
     error: "",
     bundle: null,
     analysis: null,
@@ -62,6 +63,8 @@ export async function mountProfileEnhancer({ handle, settings }) {
     compareHandle: currentSettings.compareHandle || "",
     compareLoading: false,
     compareError: "",
+    compareReqSeq: 0,
+    loadReqSeq: 0,
     comparison: null,
     showAllTags: false,
   };
@@ -447,15 +450,23 @@ export async function mountProfileEnhancer({ handle, settings }) {
 
   function render() {
     tooltipEl.classList.add("cfn-hidden");
-    if (state.loading) {
+    if (state.loading && !state.analysis) {
       renderLoading();
       return;
     }
-    if (state.error) {
+    if (state.error && !state.analysis) {
       renderError();
       return;
     }
     if (!state.analysis) return;
+
+    const cmpPrev = container.querySelector("#cfn-prof-compare-input");
+    const cmpHadFocus = cmpPrev && document.activeElement === cmpPrev;
+    const cmpSelStart = cmpHadFocus ? cmpPrev.selectionStart : null;
+    const cmpSelEnd = cmpHadFocus ? cmpPrev.selectionEnd : null;
+    if (cmpPrev && !state.compareLoading) {
+      state.compareHandle = cmpPrev.value;
+    }
 
     const showWarroom = currentSettings.enhancements.warroomProfile;
     const showStreak = currentSettings.enhancements.streakProfile;
@@ -477,12 +488,12 @@ export async function mountProfileEnhancer({ handle, settings }) {
           <div>
             <h2 class="cfn-title">CF NEXUS · ${escapeHtml(state.analysis.profile.handle)}</h2>
             <p class="cfn-subtitle">
-              ${state.bundle.fromCache ? "Cached" : "Synced"} · ${formatRelativeTime(state.bundle.savedAt)} · Official CF Contribution: <strong class="cfn-mono">${formatSigned(state.analysis.profile.contribution)}</strong>
+              ${state.refreshing ? "Refreshing..." : state.bundle.fromCache ? "Cached" : "Synced"} · ${formatRelativeTime(state.bundle.savedAt)} · Official CF Contribution: <strong class="cfn-mono">${formatSigned(state.analysis.profile.contribution)}</strong>${state.error ? ` · <span style="color:var(--cfn-danger)">${escapeHtml(state.error)}</span>` : ""}
             </p>
           </div>
           <div class="cfn-toolbar">
             <div class="cfn-segmented">${tabButtons}</div>
-            <button class="cfn-btn cfn-btn-sm" id="cfn-prof-refresh" type="button">Refresh</button>
+            <button class="cfn-btn cfn-btn-sm" id="cfn-prof-refresh" type="button" ${state.refreshing || state.loading ? "disabled" : ""}>${state.refreshing ? "Refreshing..." : "Refresh"}</button>
           </div>
         </div>
         ${activeSubTab === "warroom" ? renderWarroomBody() : renderStreakBody()}
@@ -584,42 +595,61 @@ export async function mountProfileEnhancer({ handle, settings }) {
         totalUniqueSolved: state.analysis.submissionsSummary.uniqueSolvedCount,
       });
     }
+
+    if (cmpHadFocus) {
+      const restored = container.querySelector("#cfn-prof-compare-input");
+      restored?.focus();
+      if (cmpSelStart !== null && cmpSelEnd !== null) {
+        restored?.setSelectionRange?.(cmpSelStart, cmpSelEnd);
+      }
+    }
   }
 
   async function runCompare(opponentHandle) {
+    const seq = (state.compareReqSeq += 1);
     state.compareLoading = true;
     state.compareError = "";
     render();
     try {
       const oppBundle = await sendBackground("CFN_GET_PROFILE_BUNDLE", { handle: opponentHandle });
+      if (seq !== state.compareReqSeq) return;
       const oppAnalysis = analyzeProfile(oppBundle);
       const oppStreak = analyzeStreak(oppBundle.submissions, { dailyGoal: currentSettings.dailyGoal });
       state.comparison = compareProfiles(state.analysis, state.streak, oppAnalysis, oppStreak);
       currentSettings = await saveSettings({ compareHandle: oppAnalysis.profile.handle });
     } catch (err) {
+      if (seq !== state.compareReqSeq) return;
       state.compareError = err.message || "Could not load comparison handle.";
       state.comparison = null;
     } finally {
-      state.compareLoading = false;
-      render();
+      if (seq === state.compareReqSeq) {
+        state.compareLoading = false;
+        render();
+      }
     }
   }
 
   async function load(forceRefresh = false) {
-    state.loading = true;
+    const reqSeq = (state.loadReqSeq += 1);
+    const hasExisting = Boolean(state.analysis);
+    state.loading = !hasExisting;
+    state.refreshing = hasExisting;
     state.error = "";
     render();
     try {
       const bundle = await sendBackground("CFN_GET_PROFILE_BUNDLE", { handle, forceRefresh });
+      if (reqSeq !== state.loadReqSeq) return;
       state.bundle = bundle;
       state.analysis = analyzeProfile(bundle);
       state.streak = analyzeStreak(bundle.submissions, { dailyGoal: currentSettings.dailyGoal });
       state.loading = false;
+      state.refreshing = false;
       render();
 
       // Load problemset for weak-tag recommendations & fill any missing submission ratings/tags
       try {
         const ps = await sendBackground("CFN_GET_PROBLEMSET", { forceRefresh: false });
+        if (reqSeq !== state.loadReqSeq) return;
         state.problemset = ps.data;
         state.analysis = analyzeProfile({ ...bundle, problemset: state.problemset });
         state.recommendations = recommendProblems({
@@ -627,24 +657,14 @@ export async function mountProfileEnhancer({ handle, settings }) {
           analytics: state.analysis,
           limit: 10,
         });
-        const cmpEl = container.querySelector("#cfn-prof-compare-input");
-        const hadFocus = cmpEl && document.activeElement === cmpEl;
-        const selStart = hadFocus ? cmpEl.selectionStart : null;
-        const selEnd = hadFocus ? cmpEl.selectionEnd : null;
-        if (cmpEl) state.compareHandle = cmpEl.value;
         render();
-        if (hadFocus) {
-          const restored = container.querySelector("#cfn-prof-compare-input");
-          restored?.focus();
-          if (selStart !== null && selEnd !== null) {
-            restored?.setSelectionRange?.(selStart, selEnd);
-          }
-        }
       } catch {
         // Non-fatal: keep profile stats & charts computed from user.status intact.
       }
     } catch (err) {
+      if (reqSeq !== state.loadReqSeq) return;
       state.loading = false;
+      state.refreshing = false;
       state.error = err.message || "Failed to load Codeforces profile data.";
       render();
     }

@@ -1,6 +1,7 @@
 import { analyzeProfile } from "../shared/analytics.js";
+import { isValidHandleSyntax } from "../shared/api.js";
 import { renderContestCalendar } from "../shared/calendar.js";
-import { saveSettings } from "../shared/storage.js";
+import { updateSettings } from "../shared/storage.js";
 import {
   detectLoggedInHandle,
   escapeHtml,
@@ -57,13 +58,19 @@ async function enhanceContestsListPage({ settings, pageContent }) {
 
     let calendarExpanded = false;
     let userSubmissions = [];
+    let calReqSeq = 0;
     const activeHandle = settings.handle || detectLoggedInHandle();
 
     async function toggleCalendarDrawer() {
       calendarExpanded = !calendarExpanded;
+      const reqSeq = (calReqSeq += 1);
       renderCountdowns();
       if (calendarExpanded) {
+        const calMount = bar.querySelector("#cfn-contests-calendar-mount");
         if (activeHandle && userSubmissions.length === 0) {
+          if (calMount) {
+            calMount.innerHTML = `<div style="display:flex;align-items:center;gap:8px;color:var(--cfn-text-muted)"><span class="cfn-spinner"></span><span>Loading calendar &amp; user activity...</span></div>`;
+          }
           try {
             const bundle = await sendBackground("CFN_GET_PROFILE_BUNDLE", { handle: activeHandle });
             userSubmissions = bundle.submissions || [];
@@ -71,14 +78,28 @@ async function enhanceContestsListPage({ settings, pageContent }) {
             userSubmissions = [];
           }
         }
-        const calMount = bar.querySelector("#cfn-contests-calendar-mount");
-        if (calMount) {
-          renderContestCalendar(calMount, {
+        if (!calendarExpanded || reqSeq !== calReqSeq || !document.body.contains(bar)) return;
+        const mountNow = bar.querySelector("#cfn-contests-calendar-mount");
+        if (mountNow) {
+          renderContestCalendar(mountNow, {
             contests: allContests,
             submissions: userSubmissions,
             tooltipEl: getSharedTooltip(),
           });
         }
+      }
+    }
+
+    function tickCountdowns() {
+      const currSec = Math.floor(Date.now() / 1000);
+      for (const c of activeOrUpcoming) {
+        const el = bar.querySelector(`[data-cfn-cd="${c.id}"]`);
+        if (!el) continue;
+        const start = c.startTimeSeconds || currSec;
+        const end = start + (c.durationSeconds || 7200);
+        const isCoding = c.phase === "CODING" || (currSec >= start && currSec < end);
+        const remaining = isCoding ? end - currSec : start - currSec;
+        el.textContent = formatCountdown(remaining);
       }
     }
 
@@ -105,7 +126,7 @@ async function enhanceContestsListPage({ settings, pageContent }) {
               return `
                 <div class="cfn-kpi">
                   <div class="cfn-kpi-label">${isCoding ? "Running · Ends In" : "Starts In"}</div>
-                  <div class="cfn-kpi-value cfn-mono ${isCoding ? "cfn-pos" : ""}">${formatCountdown(remaining)}</div>
+                  <div class="cfn-kpi-value cfn-mono ${isCoding ? "cfn-pos" : ""}" data-cfn-cd="${c.id}">${formatCountdown(remaining)}</div>
                   <div class="cfn-kpi-sub"><a href="https://codeforces.com/contest/${c.id}">${escapeHtml(c.name)}</a></div>
                 </div>
               `;
@@ -120,9 +141,7 @@ async function enhanceContestsListPage({ settings, pageContent }) {
     renderCountdowns();
     const listTimer = setInterval(() => {
       if (document.body.contains(bar)) {
-        if (!calendarExpanded) {
-          renderCountdowns();
-        }
+        tickCountdowns();
       } else {
         clearInterval(listTimer);
       }
@@ -146,21 +165,18 @@ async function enhanceCalendarPage({ settings, pageContent }) {
   let submissions = [];
   let showNative = false;
 
-  try {
-    const res = await sendBackground("CFN_GET_CONTEST_LIST", { gym: false });
-    contests = res.data || [];
-  } catch (err) {
-    bar.innerHTML = `<div class="cfn-subtitle" style="color:var(--cfn-danger)">CF NEXUS Calendar error: ${escapeHtml(err.message)}</div>`;
+  const [contestRes, bundleRes] = await Promise.allSettled([
+    sendBackground("CFN_GET_CONTEST_LIST", { gym: false }),
+    activeHandle ? sendBackground("CFN_GET_PROFILE_BUNDLE", { handle: activeHandle }) : Promise.resolve(null),
+  ]);
+
+  if (contestRes.status !== "fulfilled") {
+    bar.innerHTML = `<div class="cfn-subtitle" style="color:var(--cfn-danger)">CF NEXUS Calendar error: ${escapeHtml(contestRes.reason?.message || "Failed to load contests.")}</div>`;
     return;
   }
-
-  if (activeHandle) {
-    try {
-      const bundle = await sendBackground("CFN_GET_PROFILE_BUNDLE", { handle: activeHandle });
-      submissions = bundle.submissions || [];
-    } catch {
-      submissions = [];
-    }
+  contests = contestRes.value.data || [];
+  if (bundleRes.status === "fulfilled" && bundleRes.value) {
+    submissions = bundleRes.value.submissions || [];
   }
 
   function renderCalShell() {
@@ -202,6 +218,7 @@ async function enhanceStandingsPage({ route, settings, pageContent }) {
   let currentSettings = { ...settings };
   const myHandle = (currentSettings.handle || detectLoggedInHandle()).toLowerCase();
   let showOnlyTracked = false;
+  let friendError = "";
 
   const bar = document.createElement("section");
   bar.id = CONTEST_BAR_ID;
@@ -276,6 +293,7 @@ async function enhanceStandingsPage({ route, settings, pageContent }) {
         <button class="cfn-btn cfn-btn-sm" type="submit">Add Friend</button>
         ${friendsChips}
       </form>
+      ${friendError ? `<div id="cfn-st-friend-err" style="font-size:11.5px;color:var(--cfn-danger);margin-top:6px">${escapeHtml(friendError)}</div>` : ""}
       ${summaryHtml}
     `;
 
@@ -288,20 +306,29 @@ async function enhanceStandingsPage({ route, settings, pageContent }) {
       e.preventDefault();
       const val = bar.querySelector("#cfn-st-friend-input")?.value?.trim();
       if (!val) return;
-      const existing = currentSettings.trackedFriends || [];
-      const alreadyTracked = existing.some((f) => f.toLowerCase() === val.toLowerCase());
-      const nextFriends = alreadyTracked ? existing : [...existing, val];
-      currentSettings = await saveSettings({ trackedFriends: nextFriends });
+      if (!isValidHandleSyntax(val)) {
+        friendError = `Invalid Codeforces handle: "${val}".`;
+        render();
+        return;
+      }
+      friendError = "";
+      currentSettings = await updateSettings((latest) => {
+        const existing = latest.trackedFriends || [];
+        const alreadyTracked = existing.some((f) => f.toLowerCase() === val.toLowerCase());
+        const nextFriends = alreadyTracked ? existing : [...existing, val];
+        return { ...latest, trackedFriends: nextFriends };
+      });
       render();
     });
 
     for (const rm of bar.querySelectorAll("[data-cfn-rm-friend]")) {
       rm.addEventListener("click", async () => {
         const target = rm.dataset.cfnRmFriend.toLowerCase();
-        const nextFriends = (currentSettings.trackedFriends || []).filter(
-          (f) => f.toLowerCase() !== target
-        );
-        currentSettings = await saveSettings({ trackedFriends: nextFriends });
+        friendError = "";
+        currentSettings = await updateSettings((latest) => ({
+          ...latest,
+          trackedFriends: (latest.trackedFriends || []).filter((f) => f.toLowerCase() !== target),
+        }));
         render();
       });
     }
@@ -377,20 +404,27 @@ async function enhanceSingleContestPage({ route, settings, pageContent }) {
     }
   }
 
-  function renderMeta() {
-    const phaseLabel = contestMeta?.phase || "CONTEST";
+  function getMetaCountdownText() {
+    if (!contestMeta?.startTimeSeconds) return "";
     const nowSec = Math.floor(Date.now() / 1000);
-    let countdownHtml = "";
-    if (contestMeta?.startTimeSeconds) {
-      const endSec = contestMeta.startTimeSeconds + (contestMeta.durationSeconds || 7200);
-      if (contestMeta.phase === "BEFORE" && contestMeta.startTimeSeconds > nowSec) {
-        countdownHtml = `<span class="cfn-badge cfn-mono">Starts in ${formatCountdown(contestMeta.startTimeSeconds - nowSec)}</span>`;
-      } else if (contestMeta.phase === "CODING" && endSec > nowSec) {
-        countdownHtml = `<span class="cfn-badge cfn-mono">Ends in ${formatCountdown(endSec - nowSec)}</span>`;
-      } else {
-        countdownHtml = `<span class="cfn-pill">${escapeHtml(phaseLabel)}</span>`;
-      }
+    const endSec = contestMeta.startTimeSeconds + (contestMeta.durationSeconds || 7200);
+    if (contestMeta.phase === "BEFORE" && contestMeta.startTimeSeconds > nowSec) {
+      return `Starts in ${formatCountdown(contestMeta.startTimeSeconds - nowSec)}`;
     }
+    if (contestMeta.phase === "CODING" && endSec > nowSec) {
+      return `Ends in ${formatCountdown(endSec - nowSec)}`;
+    }
+    return contestMeta?.phase || "CONTEST";
+  }
+
+  function renderMeta() {
+    const cdText = getMetaCountdownText();
+    const isTimerPhase =
+      contestMeta?.startTimeSeconds &&
+      (contestMeta.phase === "BEFORE" || contestMeta.phase === "CODING");
+    const countdownHtml = cdText
+      ? `<span id="cfn-single-contest-cd" class="${isTimerPhase ? "cfn-badge" : "cfn-pill"} cfn-mono">${escapeHtml(cdText)}</span>`
+      : "";
 
     bar.innerHTML = `
       <div class="cfn-card-header">
@@ -400,7 +434,7 @@ async function enhanceSingleContestPage({ route, settings, pageContent }) {
         </div>
         <div class="cfn-toolbar">
           ${countdownHtml}
-          <a class="cfn-btn cfn-btn-sm" href="https://codeforces.com/${route.source}/${route.contestId}/standings">Standings</a>
+          <a class="cfn-btn cfn-btn-sm" href="https://codeforces.com/${encodeURIComponent(route.source)}/${route.contestId}/standings">Standings</a>
         </div>
       </div>
       ${perfHtml}
@@ -411,7 +445,8 @@ async function enhanceSingleContestPage({ route, settings, pageContent }) {
   if (contestMeta && (contestMeta.phase === "BEFORE" || contestMeta.phase === "CODING")) {
     const metaTimer = setInterval(() => {
       if (document.body.contains(bar)) {
-        renderMeta();
+        const cdEl = bar.querySelector("#cfn-single-contest-cd");
+        if (cdEl) cdEl.textContent = getMetaCountdownText();
       } else {
         clearInterval(metaTimer);
       }

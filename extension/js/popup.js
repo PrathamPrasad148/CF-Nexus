@@ -6,6 +6,7 @@ import { initThemeController } from "./shared/theme.js";
 
 const themeBtns = document.querySelectorAll("[data-theme-mode]");
 const sunMoonBtn = document.getElementById("popup-sunmoon");
+const versionBadge = document.getElementById("popup-version-badge");
 const profileCard = document.getElementById("popup-profile-card");
 const openAnalyticsBtn = document.getElementById("popup-open-analytics");
 const openPracticeBtn = document.getElementById("popup-open-practice");
@@ -109,11 +110,26 @@ async function renderProfileSection(settings) {
       </div>
     `;
   } catch (err) {
-    profileCard.innerHTML = `<div style="font-size:12px;color:var(--cfn-danger)">${escapeHtml(err.message)}</div>`;
+    profileCard.innerHTML = `
+      <div style="font-size:12px;color:var(--cfn-danger);margin-bottom:8px">${escapeHtml(err.message)}</div>
+      <div style="display:flex;gap:6px">
+        <button class="cfn-btn cfn-btn-sm" id="popup-retry-btn" type="button">Retry</button>
+        <button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="popup-change-handle" type="button">Change Handle</button>
+      </div>
+    `;
+    profileCard.querySelector("#popup-retry-btn")?.addEventListener("click", () => renderProfileSection(settings));
+    profileCard.querySelector("#popup-change-handle")?.addEventListener("click", async () => {
+      const next = await saveSettings({ handle: "" });
+      await renderProfileSection(next);
+    });
   }
 }
 
 async function init() {
+  if (versionBadge) {
+    const manifestVersion = chrome.runtime?.getManifest?.()?.version;
+    if (manifestVersion) versionBadge.textContent = `v${manifestVersion}`;
+  }
   const themeController = initThemeController({
     onThemeApplied: (s) => renderThemeUI(s),
   });

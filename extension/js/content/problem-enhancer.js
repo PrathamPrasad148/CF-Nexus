@@ -4,7 +4,7 @@ import {
   normalizeProblem,
   recommendProblems,
 } from "../shared/analytics.js";
-import { loadProblemNote, saveProblemNote, saveSettings } from "../shared/storage.js";
+import { loadProblemNote, saveProblemNote, saveSettings, updateSettings } from "../shared/storage.js";
 import { detectLoggedInHandle, escapeHtml, safeCodeforcesUrl, sendBackground } from "./bridge.js";
 
 const BAR_ID = "cfn-problem-bar";
@@ -110,7 +110,6 @@ export async function mountProblemEnhancer({ route, settings }) {
 
   let noteText = await loadProblemNote(problemKey);
   let noteSaveTimer = null;
-  let deferredBackgroundRender = false;
   let activeDrawer = ""; // "" | "notes" | "related"
   let relatedProblems = [];
   let relatedLoaded = false;
@@ -126,7 +125,10 @@ export async function mountProblemEnhancer({ route, settings }) {
   const bar = document.createElement("section");
   bar.id = BAR_ID;
   bar.className = "cfn-card";
+  bar.innerHTML = `<div id="cfn-prob-top"></div><div id="cfn-prob-drawer"></div>`;
   holder.insertAdjacentElement("afterbegin", bar);
+  const topEl = bar.querySelector("#cfn-prob-top");
+  const drawerEl = bar.querySelector("#cfn-prob-drawer");
 
   function isGuardBlockingTags() {
     return liveGuardState !== "clear";
@@ -141,44 +143,8 @@ export async function mountProblemEnhancer({ route, settings }) {
     }
   }
 
-  function renderIfNotTypingNotes() {
-    const activeNote = bar.querySelector("#cfn-prob-note-input");
-    if (activeNote && document.activeElement === activeNote) {
-      noteText = activeNote.value;
-      deferredBackgroundRender = true;
-      return;
-    }
-    deferredBackgroundRender = false;
-    render();
-  }
-
-  function render() {
-    const bm = currentSettings.bookmarks?.[problemKey];
-    const adj = getAdjacentProblemUrls(route);
+  function renderDrawer() {
     const guardBlocking = isGuardBlockingTags();
-    const showTagsNow = currentSettings.showProblemTags && !guardBlocking;
-    const listSelectHtml = (currentSettings.problemLists || [])
-      .map(
-        (l) =>
-          `<option value="${escapeHtml(l)}" ${(bm?.lists || []).includes(l) ? "selected" : ""}>${escapeHtml(l)}</option>`
-      )
-      .join("");
-
-    let tagsHtml = "";
-    if (liveGuardState === "checking") {
-      tagsHtml = `<span class="cfn-help">Checking live round status (tags hidden)...</span>`;
-    } else if (liveGuardState === "live") {
-      tagsHtml = `<span class="cfn-badge">Live Round Guard: spoilers &amp; recommendations paused</span>`;
-    } else if (liveGuardState === "error") {
-      tagsHtml = `<span class="cfn-badge">Live Round Guard: contest check unavailable; spoilers paused</span>`;
-    } else if (showTagsNow) {
-      tagsHtml =
-        problemTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ") ||
-        `<span class="cfn-help">No tags</span>`;
-    } else {
-      tagsHtml = `<span class="cfn-help">Tags hidden (spoiler mode)</span>`;
-    }
-
     let drawerHtml = "";
     if (activeDrawer === "notes") {
       drawerHtml = `
@@ -221,12 +187,62 @@ export async function mountProblemEnhancer({ route, settings }) {
         </div>
       `;
     }
+    drawerEl.innerHTML = drawerHtml;
 
-    bar.innerHTML = `
+    const noteInput = drawerEl.querySelector("#cfn-prob-note-input");
+    if (noteInput) {
+      noteInput.addEventListener("input", (e) => {
+        noteText = e.target.value;
+        const status = drawerEl.querySelector("#cfn-prob-note-status");
+        if (status) status.textContent = "Saving...";
+        clearTimeout(noteSaveTimer);
+        noteSaveTimer = setTimeout(async () => {
+          await saveProblemNote(problemKey, noteText);
+          const s = drawerEl.querySelector("#cfn-prob-note-status");
+          if (s) s.textContent = "Saved";
+        }, 250);
+      });
+      noteInput.addEventListener("blur", async () => {
+        clearTimeout(noteSaveTimer);
+        await saveProblemNote(problemKey, noteText);
+        const s = drawerEl.querySelector("#cfn-prob-note-status");
+        if (s) s.textContent = "Saved";
+      });
+    }
+  }
+
+  function renderTop() {
+    const bm = currentSettings.bookmarks?.[problemKey];
+    const adj = getAdjacentProblemUrls(route);
+    const guardBlocking = isGuardBlockingTags();
+    const showTagsNow = currentSettings.showProblemTags && !guardBlocking;
+    const listSelectHtml = (currentSettings.problemLists || [])
+      .map(
+        (l) =>
+          `<option value="${escapeHtml(l)}" ${(bm?.lists || []).includes(l) ? "selected" : ""}>${escapeHtml(l)}</option>`
+      )
+      .join("");
+
+    let tagsHtml = "";
+    if (liveGuardState === "checking") {
+      tagsHtml = `<span class="cfn-help">Checking live round status (tags hidden)...</span>`;
+    } else if (liveGuardState === "live") {
+      tagsHtml = `<span class="cfn-badge">Live Round Guard: spoilers &amp; recommendations paused</span>`;
+    } else if (liveGuardState === "error") {
+      tagsHtml = `<span class="cfn-badge">Live Round Guard: contest check unavailable; spoilers paused</span>`;
+    } else if (showTagsNow) {
+      tagsHtml =
+        problemTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ") ||
+        `<span class="cfn-help">No tags</span>`;
+    } else {
+      tagsHtml = `<span class="cfn-help">Tags hidden (spoiler mode)</span>`;
+    }
+
+    topEl.innerHTML = `
       <div class="cfn-card-header" style="margin-bottom:8px">
         <div class="cfn-toolbar">
           <span class="cfn-title">CF NEXUS · ${escapeHtml(problemKey)}</span>
-          ${problemRating ? `<span class="cfn-badge cfn-mono">Rating ${problemRating}</span>` : ""}
+          ${problemRating ? `<span class="cfn-badge cfn-mono">Rating ${escapeHtml(problemRating)}</span>` : ""}
           <button class="cfn-btn cfn-btn-sm ${bm ? "cfn-btn-primary" : ""}" id="cfn-prob-bookmark" type="button">${bm ? "★ Bookmarked" : "☆ Bookmark"}</button>
           ${bm ? `<select class="cfn-select" id="cfn-prob-list-select" title="Assign personal list">${listSelectHtml}</select>` : ""}
         </div>
@@ -265,62 +281,66 @@ export async function mountProblemEnhancer({ route, settings }) {
         ${guardBlocking ? "" : `<button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="cfn-prob-toggle-tags" type="button">${currentSettings.showProblemTags ? "Hide Tags" : "Show Tags"}</button>`}
         ${tagsHtml}
       </div>
-      ${drawerHtml}
     `;
 
     applyTagSpoilerVisibility();
 
-    for (const wBtn of bar.querySelectorAll("[data-cfn-width]")) {
+    for (const wBtn of topEl.querySelectorAll("[data-cfn-width]")) {
       wBtn.addEventListener("click", async () => {
         currentSettings = await saveSettings({ problemWidth: wBtn.dataset.cfnWidth });
         applyTypographyPrefs(currentSettings.problemWidth, currentSettings.problemFontSize);
-        render();
+        renderTop();
       });
     }
 
-    for (const fBtn of bar.querySelectorAll("[data-cfn-font]")) {
+    for (const fBtn of topEl.querySelectorAll("[data-cfn-font]")) {
       fBtn.addEventListener("click", async () => {
         currentSettings = await saveSettings({ problemFontSize: fBtn.dataset.cfnFont });
         applyTypographyPrefs(currentSettings.problemWidth, currentSettings.problemFontSize);
-        render();
+        renderTop();
       });
     }
 
-    bar.querySelector("#cfn-prob-toggle-tags")?.addEventListener("click", async () => {
+    topEl.querySelector("#cfn-prob-toggle-tags")?.addEventListener("click", async () => {
       currentSettings = await saveSettings({ showProblemTags: !currentSettings.showProblemTags });
-      render();
+      renderTop();
     });
 
-    bar.querySelector("#cfn-prob-bookmark")?.addEventListener("click", async () => {
-      const nextBm = { ...(currentSettings.bookmarks || {}) };
-      if (nextBm[problemKey]) {
-        delete nextBm[problemKey];
-      } else {
-        const defaultList = currentSettings.problemLists?.[0] || "To Upsolve";
-        nextBm[problemKey] = {
-          key: problemKey,
-          contestId: route.contestId,
-          index: route.index,
-          name: problemName,
-          rating: problemRating,
-          tags: problemTags,
-          lists: [defaultList],
-          savedAt: Date.now(),
-        };
-      }
-      currentSettings = await saveSettings({ bookmarks: nextBm });
-      render();
+    topEl.querySelector("#cfn-prob-bookmark")?.addEventListener("click", async () => {
+      currentSettings = await updateSettings((latest) => {
+        const nextBm = { ...(latest.bookmarks || {}) };
+        if (nextBm[problemKey]) {
+          delete nextBm[problemKey];
+        } else {
+          const defaultList = latest.problemLists?.[0] || "To Upsolve";
+          nextBm[problemKey] = {
+            key: problemKey,
+            contestId: route.contestId,
+            index: route.index,
+            name: problemName,
+            rating: problemRating,
+            tags: problemTags,
+            lists: [defaultList],
+            savedAt: Date.now(),
+          };
+        }
+        return { ...latest, bookmarks: nextBm };
+      });
+      renderTop();
     });
 
-    bar.querySelector("#cfn-prob-list-select")?.addEventListener("change", async (e) => {
-      const nextBm = { ...(currentSettings.bookmarks || {}) };
-      if (!nextBm[problemKey]) return;
-      nextBm[problemKey] = { ...nextBm[problemKey], lists: [e.target.value] };
-      currentSettings = await saveSettings({ bookmarks: nextBm });
-      render();
+    topEl.querySelector("#cfn-prob-list-select")?.addEventListener("change", async (e) => {
+      const selectedList = e.target.value;
+      currentSettings = await updateSettings((latest) => {
+        const nextBm = { ...(latest.bookmarks || {}) };
+        if (!nextBm[problemKey]) return latest;
+        nextBm[problemKey] = { ...nextBm[problemKey], lists: [selectedList] };
+        return { ...latest, bookmarks: nextBm };
+      });
+      renderTop();
     });
 
-    bar.querySelector("#cfn-prob-timer-toggle")?.addEventListener("click", () => {
+    topEl.querySelector("#cfn-prob-timer-toggle")?.addEventListener("click", () => {
       if (timerRunning) {
         clearInterval(timerInterval);
         timerInterval = null;
@@ -335,58 +355,40 @@ export async function mountProblemEnhancer({ route, settings }) {
             return;
           }
           timerSeconds += 1;
-          const readout = bar.querySelector("#cfn-prob-timer-readout");
+          const readout = topEl.querySelector("#cfn-prob-timer-readout");
           if (readout) readout.textContent = formatTimer(timerSeconds);
         }, 1000);
       }
-      render();
+      renderTop();
     });
 
-    bar.querySelector("#cfn-prob-timer-reset")?.addEventListener("click", () => {
+    topEl.querySelector("#cfn-prob-timer-reset")?.addEventListener("click", () => {
       clearInterval(timerInterval);
       timerInterval = null;
       timerRunning = false;
       timerSeconds = 0;
-      render();
+      renderTop();
     });
 
-    bar.querySelector("#cfn-prob-notes-btn")?.addEventListener("click", () => {
+    topEl.querySelector("#cfn-prob-notes-btn")?.addEventListener("click", () => {
       activeDrawer = activeDrawer === "notes" ? "" : "notes";
-      render();
+      renderTop();
+      renderDrawer();
     });
 
-    bar.querySelector("#cfn-prob-related-btn")?.addEventListener("click", () => {
+    topEl.querySelector("#cfn-prob-related-btn")?.addEventListener("click", () => {
       activeDrawer = activeDrawer === "related" ? "" : "related";
-      render();
+      renderTop();
+      renderDrawer();
     });
-
-    const noteInput = bar.querySelector("#cfn-prob-note-input");
-    if (noteInput) {
-      noteInput.addEventListener("input", (e) => {
-        noteText = e.target.value;
-        const status = bar.querySelector("#cfn-prob-note-status");
-        if (status) status.textContent = "Saving...";
-        clearTimeout(noteSaveTimer);
-        noteSaveTimer = setTimeout(async () => {
-          await saveProblemNote(problemKey, noteText);
-          const s = bar.querySelector("#cfn-prob-note-status");
-          if (s) s.textContent = "Saved";
-        }, 250);
-      });
-      noteInput.addEventListener("blur", async () => {
-        clearTimeout(noteSaveTimer);
-        await saveProblemNote(problemKey, noteText);
-        const s = bar.querySelector("#cfn-prob-note-status");
-        if (s) s.textContent = "Saved";
-        if (deferredBackgroundRender) {
-          deferredBackgroundRender = false;
-          render();
-        }
-      });
-    }
   }
 
-  render();
+  function renderAll() {
+    renderTop();
+    renderDrawer();
+  }
+
+  renderAll();
 
   // Enforce fail-closed Live-Contest Safety Guard before revealing tags or related recs
   if (currentSettings.enhancements?.liveContestGuard !== false) {
@@ -394,17 +396,22 @@ export async function mountProblemEnhancer({ route, settings }) {
       const contestRes = await sendBackground("CFN_GET_CONTEST_LIST", { gym: false });
       liveRoundActive = Boolean(isContestLiveNow(contestRes.data || [], route.contestId));
       liveGuardState = liveRoundActive ? "live" : "clear";
+      if (liveRoundActive && activeDrawer === "related") {
+        activeDrawer = "";
+        renderDrawer();
+      }
+      renderTop();
       if (liveRoundActive) {
-        if (activeDrawer === "related") activeDrawer = "";
-        renderIfNotTypingNotes();
         return;
       }
-      renderIfNotTypingNotes();
     } catch {
       liveRoundActive = false;
       liveGuardState = "error";
-      if (activeDrawer === "related") activeDrawer = "";
-      renderIfNotTypingNotes();
+      if (activeDrawer === "related") {
+        activeDrawer = "";
+        renderDrawer();
+      }
+      renderTop();
       return;
     }
   }
@@ -454,10 +461,16 @@ export async function mountProblemEnhancer({ route, settings }) {
     relatedLoaded = true;
     relatedError = "";
 
-    renderIfNotTypingNotes();
+    renderTop();
+    if (activeDrawer !== "notes") {
+      renderDrawer();
+    }
   } catch (err) {
     relatedLoaded = true;
     relatedError = err?.message || "Could not load related problems right now.";
-    renderIfNotTypingNotes();
+    renderTop();
+    if (activeDrawer !== "notes") {
+      renderDrawer();
+    }
   }
 }

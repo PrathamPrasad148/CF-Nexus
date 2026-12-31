@@ -51,22 +51,30 @@ export async function mountFloatingPanel({ themeController }) {
   let quickSummary = null;
   let loadingStats = false;
   let statsError = "";
+  let draftHandle = "";
+  let statsReqSeq = 0;
 
   async function refreshQuickStats() {
     if (!settings.handle || loadingStats) return;
+    const reqSeq = (statsReqSeq += 1);
+    const reqHandle = settings.handle;
     loadingStats = true;
     statsError = "";
     render();
     try {
-      const bundle = await sendBackground("CFN_GET_PROFILE_BUNDLE", { handle: settings.handle });
+      const bundle = await sendBackground("CFN_GET_PROFILE_BUNDLE", { handle: reqHandle });
+      if (reqSeq !== statsReqSeq || (settings.handle || "").toLowerCase() !== reqHandle.toLowerCase()) return;
       const analysis = analyzeProfile(bundle);
       const streak = analyzeStreak(bundle.submissions, { dailyGoal: settings.dailyGoal });
       quickSummary = { analysis, streak };
     } catch (err) {
+      if (reqSeq !== statsReqSeq) return;
       statsError = err.message || "Failed to load profile stats.";
     } finally {
-      loadingStats = false;
-      render();
+      if (reqSeq === statsReqSeq) {
+        loadingStats = false;
+        render();
+      }
     }
   }
 
@@ -176,12 +184,20 @@ export async function mountFloatingPanel({ themeController }) {
       return `<button type="button" class="cfn-seg-btn ${themeState.themeMode === m ? "is-active" : ""}" data-cfn-theme="${m}">${label}</button>`;
     }).join("");
 
+    const prevHandleInput = root.querySelector("#cfn-float-handle-input");
+    const hadHandleFocus = prevHandleInput && document.activeElement === prevHandleInput;
+    const hSelStart = hadHandleFocus ? prevHandleInput.selectionStart : null;
+    const hSelEnd = hadHandleFocus ? prevHandleInput.selectionEnd : null;
+    if (prevHandleInput) {
+      draftHandle = prevHandleInput.value;
+    }
+
     let profileBlock = "";
     if (!settings.handle) {
       profileBlock = `
         <div>
           <form id="cfn-float-handle-form" style="display:flex;gap:6px">
-            <input class="cfn-input" id="cfn-float-handle-input" type="text" placeholder="Enter CF handle..." style="flex:1;min-width:0" required />
+            <input class="cfn-input" id="cfn-float-handle-input" type="text" placeholder="Enter CF handle..." value="${escapeHtml(draftHandle)}" style="flex:1;min-width:0" required />
             <button class="cfn-btn cfn-btn-primary cfn-btn-sm" type="submit">Save</button>
           </form>
           ${statsError ? `<div id="cfn-float-handle-err" style="font-size:11.5px;color:var(--cfn-danger);margin-top:6px">${escapeHtml(statsError)}</div>` : ""}
@@ -288,21 +304,38 @@ export async function mountFloatingPanel({ themeController }) {
     root.querySelector("#cfn-float-load-btn")?.addEventListener("click", refreshQuickStats);
     root.querySelector("#cfn-float-retry-btn")?.addEventListener("click", refreshQuickStats);
     root.querySelector("#cfn-float-clear-handle")?.addEventListener("click", async () => {
+      statsReqSeq += 1;
       statsError = "";
+      draftHandle = "";
       quickSummary = null;
+      loadingStats = false;
       settings = await saveSettings({ handle: "" });
       render();
     });
 
+    root.querySelector("#cfn-float-handle-input")?.addEventListener("input", (e) => {
+      draftHandle = e.target.value;
+    });
+
+    if (hadHandleFocus) {
+      const nextInp = root.querySelector("#cfn-float-handle-input");
+      nextInp?.focus();
+      if (typeof hSelStart === "number" && typeof hSelEnd === "number") {
+        nextInp?.setSelectionRange?.(hSelStart, hSelEnd);
+      }
+    }
+
     root.querySelector("#cfn-float-handle-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const val = root.querySelector("#cfn-float-handle-input")?.value?.trim();
+      draftHandle = val || "";
       if (!val || !isValidHandleSyntax(val)) {
         statsError = "Please enter a valid Codeforces handle.";
         render();
         return;
       }
       statsError = "";
+      const reqSeq = (statsReqSeq += 1);
       const submitBtn = root.querySelector("#cfn-float-handle-form button[type=submit]");
       if (submitBtn) {
         submitBtn.disabled = true;
@@ -310,10 +343,13 @@ export async function mountFloatingPanel({ themeController }) {
       }
       try {
         const info = await sendBackground("CFN_GET_USER_INFO", { handle: val });
+        if (reqSeq !== statsReqSeq) return;
+        draftHandle = "";
         settings = await saveSettings({ handle: info.data.handle || val });
         quickSummary = null;
         refreshQuickStats();
       } catch (err) {
+        if (reqSeq !== statsReqSeq) return;
         statsError = err.message || "Handle lookup failed.";
         render();
       }
@@ -359,7 +395,10 @@ export async function mountFloatingPanel({ themeController }) {
       root.setAttribute("style", getAnchorStyles(settings.floatingPanelPosition));
 
       if (next.handle !== prevHandle || next.dailyGoal !== prevGoal) {
+        statsReqSeq += 1;
         quickSummary = null;
+        statsError = "";
+        loadingStats = false;
       }
       if (!next.enhancements?.floatingPanel) {
         root.classList.add("cfn-hidden");

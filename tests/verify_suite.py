@@ -152,6 +152,10 @@ def launch_browser(profile_dir: pathlib.Path, ext_dir: pathlib.Path, initial_url
 
 def terminate_browser(proc):
     try:
+        proc.terminate()
+    except Exception:
+        pass
+    try:
         subprocess.run(
             ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
             stdout=subprocess.DEVNULL,
@@ -163,6 +167,10 @@ def terminate_browser(proc):
             proc.kill()
         except Exception:
             pass
+    try:
+        proc.wait(timeout=5)
+    except Exception:
+        pass
 
 
 def build_cf_fixture_html(page_kind: str) -> str:
@@ -587,7 +595,7 @@ async def main():
         encoding="utf-8",
     )
 
-    ext_dir = extract_dir / "CF-Nexus-v1.0.0"
+    ext_dir = extract_dir / f"CF-Nexus-v{MANIFEST_VER}"
     ext_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(ZIP_PATH, "r") as zf:
         assert "manifest.json" in zf.namelist(), "ZIP must contain manifest.json at root"
@@ -843,7 +851,66 @@ async def main():
             )
             shot_dcal = await dash.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "verify_dashboard_calendar_dark.png").write_bytes(base64.b64decode(shot_dcal["data"]))
-            print("3. Settings (Backup + Reminders), PRACTICE (Upsolve/Ladders/Mashup), & CALENDAR tabs verified.")
+
+            # Verify delayed successful forced refresh preserves mid-load edits, focus, & popovers
+            mid_dash = await dash.eval_js(
+                """
+                (async () => {
+                  const origSend = chrome.runtime.sendMessage.bind(chrome.runtime);
+                  let delayedHits = 0;
+                  chrome.runtime.sendMessage = async (msg) => {
+                    if (msg?.type === 'CFN_GET_PROFILE_BUNDLE' && msg?.forceRefresh) {
+                      delayedHits += 1;
+                      await new Promise((r) => setTimeout(r, 450));
+                      return origSend({ ...msg, forceRefresh: false });
+                    }
+                    return origSend(msg);
+                  };
+                  try {
+                    // 1. Calendar popover stays open across delayed forced refresh
+                    document.getElementById('cfn-cal-today')?.click();
+                    const calPopBefore = Boolean(document.querySelector('#dash-calendar-mount .cfn-cal-popover'));
+                    document.getElementById('dash-refresh-btn').click();
+                    await new Promise((r) => setTimeout(r, 700));
+                    const calPopAfter = Boolean(document.querySelector('#dash-calendar-mount .cfn-cal-popover'));
+
+                    // 2. Practice Upsolve search retains focus & text across delayed forced refresh
+                    document.querySelector('[data-dash-tab="practice"]').click();
+                    document.querySelector('[data-practice-sub="upsolve"]')?.click();
+                    await new Promise((r) => setTimeout(r, 40));
+                    const upInp = document.getElementById('cfn-up-search');
+                    upInp?.focus();
+                    if (upInp) {
+                      upInp.value = 'greedy';
+                      upInp.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    document.getElementById('dash-refresh-btn').click();
+                    await new Promise((r) => setTimeout(r, 700));
+                    const keptPracticeFocus = document.activeElement?.id === 'cfn-up-search' && document.getElementById('cfn-up-search')?.value === 'greedy';
+                    if (document.getElementById('cfn-up-search')) {
+                      document.getElementById('cfn-up-search').value = '';
+                      document.getElementById('cfn-up-search').dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+
+                    // 3. Settings unsaved input is not overwritten by delayed forced refresh
+                    document.querySelector('[data-dash-tab="settings"]').click();
+                    await new Promise((r) => setTimeout(r, 60));
+                    const friendsInp = document.getElementById('set-friends');
+                    friendsInp?.focus();
+                    if (friendsInp) friendsInp.value = 'tourist, Petr';
+                    document.getElementById('dash-refresh-btn').click();
+                    await new Promise((r) => setTimeout(r, 700));
+                    const keptSettingsEdit = document.getElementById('set-friends')?.value === 'tourist, Petr';
+                    if (document.getElementById('set-friends')) document.getElementById('set-friends').value = 'tourist';
+                    return { delayedHits, calPopBefore, calPopAfter, keptPracticeFocus, keptSettingsEdit };
+                  } finally {
+                    chrome.runtime.sendMessage = origSend;
+                  }
+                })()
+                """
+            )
+            assert mid_dash["delayedHits"] == 3 and mid_dash["calPopBefore"] and mid_dash["calPopAfter"] and mid_dash["keptPracticeFocus"] and mid_dash["keptSettingsEdit"], mid_dash
+            print("3. Settings (Backup + Reminders), PRACTICE (Upsolve/Ladders/Mashup), CALENDAR, & Mid-load Refresh verified.")
 
     finally:
         await asyncio.sleep(0.8)
@@ -956,31 +1023,51 @@ async def main():
             await asyncio.sleep(0.3)
         assert fix_t is not None
 
-        async def load_fixture_page(page_cdp, path: str):
+        async def load_fixture_page(page_cdp, path: str, wait_import: bool = True):
             await page_cdp.call("Page.navigate", {"url": f"{base_http}{path}"})
             await wait_until(
                 lambda: page_cdp.eval_js("document.readyState === 'complete'"),
                 desc=f"navigate {path}",
             )
-            await page_cdp.eval_js(
+            runner_tail = (
                 """
+                  try {
+                    await import('/ext/js/content/main.js');
+                  } catch (e) {
+                    throw new Error('IMPORT_ERR: ' + (e && e.stack ? e.stack : String(e)));
+                  }
+                """
+                if wait_import
+                else """
+                  window.__cfnMainPromise = import('/ext/js/content/main.js');
+                """
+            )
+            await page_cdp.eval_js(
+                (
+                    """
                 (async () => {
                   if (!window.__cfnTestStore) {
                     window.__cfnTestStore = await (await fetch('/__test_storage.json')).json();
                   }
                   const store = window.__cfnTestStore;
                   const listeners = [];
+                  async function maybeDelay() {
+                    const m = window.location.search.match(/[?&]delay=(\\d+)/);
+                    if (m) await new Promise((r) => setTimeout(r, parseInt(m[1], 10)));
+                  }
                   window.chrome = {
                     runtime: {
                       getURL: (p) => '/ext/' + p,
-                      getManifest: () => ({ version: '1.1.0' }),
+                      getManifest: () => ({ version: __MANIFEST_VER__ }),
                       async sendMessage(msg) {
                         if (msg.type === 'CFN_GET_USER_INFO') {
+                          await maybeDelay();
                           const h = String(msg.handle || '').toLowerCase();
                           const entry = store['cfn_cache_user_info_' + h]?.data;
                           return entry ? { ok: true, result: { data: entry, fromCache: true } } : { ok: false, error: { message: 'Handle not found' } };
                         }
                         if (msg.type === 'CFN_GET_PROFILE_BUNDLE') {
+                          await maybeDelay();
                           const h = String(msg.handle || '').toLowerCase();
                           if (h === 'broken_api') {
                             return { ok: false, error: 'Codeforces handle "broken_api" was not found.' };
@@ -1029,9 +1116,11 @@ async def main():
                           };
                         }
                         if (msg.type === 'CFN_GET_PROBLEMSET') {
+                          await maybeDelay();
                           return { ok: true, result: { data: store['cfn_cache_problemset'].data, fromCache: true } };
                         }
                         if (msg.type === 'CFN_GET_CONTEST_LIST') {
+                          await maybeDelay();
                           const base = store['cfn_cache_contest_list_main'].data || [];
                           if (window.location.pathname.includes('/contest/2099')) {
                             return {
@@ -1081,13 +1170,10 @@ async def main():
                       },
                     },
                   };
-                  try {
-                    await import('/ext/js/content/main.js');
-                  } catch (e) {
-                    throw new Error('IMPORT_ERR: ' + (e && e.stack ? e.stack : String(e)));
-                  }
-                })()
                 """
+                    + runner_tail
+                    + "\n                })()\n                "
+                ).replace("__MANIFEST_VER__", json.dumps(MANIFEST_VER))
             )
 
         async with CDPClient(fix_t["webSocketDebuggerUrl"]) as fp:
@@ -1440,6 +1526,25 @@ async def main():
             await asyncio.sleep(0.2)
             vis_text = await fp.eval_js("document.getElementById('cfn-ps-visible-count').textContent")
             assert vis_text.startswith("2 / 3"), f"Unexpected filter count: {vis_text}"
+            # Verify compact ID search without hyphen (e.g. "1950F") matches 1950-F
+            compact_vis = await fp.eval_js(
+                """
+                (() => {
+                  const minEl = document.getElementById('cfn-ps-min');
+                  minEl.value = '';
+                  minEl.dispatchEvent(new Event('input', { bubbles: true }));
+                  const sEl = document.getElementById('cfn-ps-search');
+                  sEl.value = '1950F';
+                  sEl.dispatchEvent(new Event('input', { bubbles: true }));
+                  const t = document.getElementById('cfn-ps-visible-count').textContent;
+                  document.getElementById('cfn-ps-reset').click();
+                  minEl.value = '1700';
+                  minEl.dispatchEvent(new Event('input', { bubbles: true }));
+                  return t;
+                })()
+                """
+            )
+            assert compact_vis.startswith("1 / 3"), f"Compact ID search failed for 1950F: {compact_vis}"
             shot_ps = await fp.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "suite_problemset_dark.png").write_bytes(base64.b64decode(shot_ps["data"]))
             ps_layout = await fp.eval_js(
@@ -1688,6 +1793,71 @@ async def main():
             assert live_guard["tagBtnGone"] and live_guard["relatedBtnGone"] and "blur" in live_guard["sidebarTagBlur"], live_guard
             print("5d-guard. Live-Contest Safety Guard verified (tags blurred, related & tag toggle hidden).")
 
+            # Delayed-success mid-load checks: Problem Page & Problemset Page
+            await load_fixture_page(fp, "/problemset/problem/1950/A?delay=450", wait_import=False)
+            await wait_until(lambda: fp.eval_js("Boolean(document.getElementById('cfn-problem-bar'))"), desc="Problem bar mounted mid-load")
+            mid_prob_before = await fp.eval_js(
+                """
+                (() => {
+                  const tagBlur = getComputedStyle(document.querySelector('#sidebar .tag-box')).filter;
+                  const relatedHiddenWhileChecking = !document.getElementById('cfn-prob-related-btn');
+                  document.getElementById('cfn-prob-notes-btn').click();
+                  const inp = document.getElementById('cfn-prob-note-input');
+                  inp.focus();
+                  inp.value = 'dp note mid-load';
+                  inp.dispatchEvent(new Event('input', { bubbles: true }));
+                  return { tagBlur, relatedHiddenWhileChecking };
+                })()
+                """
+            )
+            await wait_until(
+                lambda: fp.eval_js("Boolean(document.getElementById('cfn-prob-related-btn'))"),
+                timeout=10.0,
+                desc="Delayed contest list check finishes and reveals Related button",
+            )
+            mid_prob_after = await fp.eval_js(
+                """
+                ({
+                  noteStillFocused: document.activeElement?.id === 'cfn-prob-note-input',
+                  noteVal: document.getElementById('cfn-prob-note-input')?.value || '',
+                  relatedNowVisible: Boolean(document.getElementById('cfn-prob-related-btn')),
+                  tagUnblurred: getComputedStyle(document.querySelector('#sidebar .tag-box')).filter === 'none',
+                })
+                """
+            )
+            assert "blur" in mid_prob_before["tagBlur"] and mid_prob_before["relatedHiddenWhileChecking"], mid_prob_before
+            assert mid_prob_after["noteStillFocused"] and mid_prob_after["noteVal"] == "dp note mid-load" and mid_prob_after["relatedNowVisible"] and mid_prob_after["tagUnblurred"], mid_prob_after
+
+            await load_fixture_page(fp, "/problemset?delay=450", wait_import=False)
+            await wait_until(lambda: fp.eval_js("Boolean(document.getElementById('cfn-ps-search'))"), desc="Problemset toolbar mounted mid-load")
+            await fp.eval_js(
+                """
+                (() => {
+                  document.querySelector('[data-cfn-drawer="recommended"]').click();
+                  const s = document.getElementById('cfn-ps-search');
+                  s.focus();
+                  s.value = '1950';
+                  s.dispatchEvent(new Event('input', { bubbles: true }));
+                })()
+                """
+            )
+            await wait_until(
+                lambda: fp.eval_js("Boolean(document.querySelector('#cfn-ps-drawer table, #cfn-ps-drawer .cfn-empty')) && !document.getElementById('cfn-ps-drawer')?.textContent?.includes('Checking live round status') && !document.getElementById('cfn-ps-drawer')?.textContent?.includes('Syncing problemset')"),
+                timeout=10.0,
+                desc="Delayed problemset recommendations finish",
+            )
+            mid_ps_after = await fp.eval_js(
+                """
+                ({
+                  searchFocused: document.activeElement?.id === 'cfn-ps-search',
+                  searchVal: document.getElementById('cfn-ps-search')?.value || '',
+                  drawerHasTableOrEmpty: Boolean(document.querySelector('#cfn-ps-drawer table, #cfn-ps-drawer .cfn-empty')) && !document.getElementById('cfn-ps-drawer').textContent.includes('Checking live round status'),
+                })
+                """
+            )
+            assert mid_ps_after["searchFocused"] and mid_ps_after["searchVal"] == "1950" and mid_ps_after["drawerHasTableOrEmpty"], mid_ps_after
+            print("5d-midload. Delayed-success mid-load checks verified on Problem & Problemset pages.")
+
             # Page 5: Contests Page
             await load_fixture_page(fp, "/contests")
             await wait_until(lambda: fp.eval_js("Boolean(document.getElementById('cfn-contest-bar'))"), desc="Contests bar")
@@ -1800,6 +1970,18 @@ async def main():
                 """
             )
             assert standings_check["meRows"] == 1 and standings_check["friendRows"] == 1, standings_check
+            bad_friend_res = await fp.eval_js(
+                """
+                (async () => {
+                  const inp = document.getElementById('cfn-st-friend-input');
+                  inp.value = 'bad handle <script>';
+                  document.getElementById('cfn-st-friend-form').requestSubmit();
+                  await new Promise((r) => setTimeout(r, 80));
+                  return document.getElementById('cfn-st-friend-err')?.textContent || '';
+                })()
+                """
+            )
+            assert "Invalid Codeforces handle" in bad_friend_res, bad_friend_res
             shot_st = await fp.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "suite_standings_dark.png").write_bytes(base64.b64decode(shot_st["data"]))
             print("5f. Contest Standings Page verified (user & tracked friend highlighted).")
@@ -1839,6 +2021,7 @@ async def main():
 
     finally:
         httpd.shutdown()
+        httpd.server_close()
         terminate_browser(proc2)
 
 
