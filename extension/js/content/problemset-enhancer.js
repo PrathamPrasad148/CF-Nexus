@@ -35,6 +35,8 @@ export async function mountProblemsetEnhancer({ settings }) {
   let solvedSet = new Set();
   let attemptedSet = new Set();
   let recommendations = [];
+  let recsStatus = activeHandle ? "loading" : "idle"; // "idle" | "loading" | "ready" | "error"
+  let recsError = "";
   let liveRoundActive = false;
   let drawerOpen = ""; // "" | "recommended" | "lists" | "distribution"
 
@@ -202,8 +204,14 @@ export async function mountProblemsetEnhancer({ settings }) {
       if (!activeHandle) {
         return `<div class="cfn-empty" style="margin-top:12px">Set your Codeforces handle in the floating NEXUS panel or Settings to generate weak-tag recommendations.</div>`;
       }
+      if (recsStatus === "loading") {
+        return `<div class="cfn-empty" style="margin-top:12px">Syncing problemset &amp; weak-tag recommendations...</div>`;
+      }
+      if (recsStatus === "error") {
+        return `<div class="cfn-empty" style="margin-top:12px;color:var(--cfn-danger)">${escapeHtml(recsError || "Could not load recommendations right now.")}</div>`;
+      }
       if (recommendations.length === 0) {
-        return `<div class="cfn-empty" style="margin-top:12px">Syncing problemset & weak-tag recommendations...</div>`;
+        return `<div class="cfn-empty" style="margin-top:12px">No unsolved weak-tag recommendations matched your rating range.</div>`;
       }
       return `
         <div style="margin-top:12px;border-top:1px solid var(--cfn-border);padding-top:12px;overflow-x:auto">
@@ -248,13 +256,18 @@ export async function mountProblemsetEnhancer({ settings }) {
                     ${bmEntries
                       .slice(0, 20)
                       .map(
-                        (bm) => `
+                        (bm) => {
+                          const cid = Number.isInteger(Number(bm.contestId)) ? Number(bm.contestId) : null;
+                          const idx = typeof bm.index === "string" ? bm.index : "";
+                          const href = cid && idx ? `https://codeforces.com/problemset/problem/${cid}/${encodeURIComponent(idx)}` : "https://codeforces.com/problemset";
+                          return `
                         <tr>
-                          <td><a href="https://codeforces.com/problemset/problem/${bm.contestId}/${encodeURIComponent(bm.index)}"><span class="cfn-mono">${bm.contestId}${escapeHtml(bm.index)}</span> · ${escapeHtml(bm.name)}</a></td>
-                          <td class="cfn-mono">${bm.rating ?? "—"}</td>
+                          <td><a href="${safeCodeforcesUrl(href)}"><span class="cfn-mono">${escapeHtml(bm.contestId)}${escapeHtml(bm.index)}</span> · ${escapeHtml(bm.name)}</a></td>
+                          <td class="cfn-mono">${escapeHtml(bm.rating ?? "—")}</td>
                           <td>${(bm.lists || []).map((l) => `<span class="cfn-pill">${escapeHtml(l)}</span>`).join(" ") || "Saved"}</td>
                           <td><button class="cfn-btn cfn-btn-sm cfn-btn-ghost" data-cfn-rm-bm="${escapeHtml(bm.key)}" type="button">Remove</button></td>
-                        </tr>`
+                        </tr>`;
+                        }
                       )
                       .join("")}
                   </tbody>
@@ -465,9 +478,12 @@ export async function mountProblemsetEnhancer({ settings }) {
           limit: 10,
         });
       }
+      recsStatus = "ready";
       if (drawerOpen) renderBar();
-    } catch {
-      // Problemset page enhancements remain usable even if API is unavailable.
+    } catch (err) {
+      recsStatus = "error";
+      recsError = err?.message || "Failed to load recommendations.";
+      if (drawerOpen) renderBar();
     }
   }
 }

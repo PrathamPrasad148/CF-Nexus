@@ -179,10 +179,13 @@ export async function mountFloatingPanel({ themeController }) {
     let profileBlock = "";
     if (!settings.handle) {
       profileBlock = `
-        <form id="cfn-float-handle-form" style="display:flex;gap:6px">
-          <input class="cfn-input" id="cfn-float-handle-input" type="text" placeholder="Enter CF handle..." style="flex:1;min-width:0" required />
-          <button class="cfn-btn cfn-btn-primary cfn-btn-sm" type="submit">Save</button>
-        </form>
+        <div>
+          <form id="cfn-float-handle-form" style="display:flex;gap:6px">
+            <input class="cfn-input" id="cfn-float-handle-input" type="text" placeholder="Enter CF handle..." style="flex:1;min-width:0" required />
+            <button class="cfn-btn cfn-btn-primary cfn-btn-sm" type="submit">Save</button>
+          </form>
+          ${statsError ? `<div id="cfn-float-handle-err" style="font-size:11.5px;color:var(--cfn-danger);margin-top:6px">${escapeHtml(statsError)}</div>` : ""}
+        </div>
       `;
     } else if (loadingStats) {
       profileBlock = `<div style="display:flex;align-items:center;gap:8px;color:var(--cfn-text-muted)"><span class="cfn-spinner"></span><span>Loading ${escapeHtml(settings.handle)}...</span></div>`;

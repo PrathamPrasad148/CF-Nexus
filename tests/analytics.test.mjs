@@ -272,3 +272,33 @@ test("builds per-contest upsolve queue prioritizing failed attempts over unreach
   assert.equal(queue.items[1].key, "500-C");
   assert.equal(queue.items[1].status, "unreached");
 });
+
+test("excludes unattempted siblings from non-competed practice rounds while keeping unrated contest rounds", () => {
+  const contestList = [
+    { id: 600, name: "Practice Only Contest", phase: "FINISHED", startTimeSeconds: 1700000000, durationSeconds: 7200 },
+    { id: 601, name: "Unrated Competed Round", phase: "FINISHED", startTimeSeconds: 1730000000, durationSeconds: 7200 },
+  ];
+  const problemset = [
+    { c: 600, i: "B", n: "Practice Fail B", r: 1200, tags: ["greedy"] },
+    { c: 600, i: "C", n: "Practice Unrelated C", r: 1400, tags: ["dp"] },
+    { c: 601, i: "A", n: "Unrated Contest A", r: 800, tags: ["math"] },
+    { c: 601, i: "C", n: "Unrated Contest C", r: 1500, tags: ["graphs"] },
+  ];
+  const submissions = [
+    // Submitted long after contest 600 finished -> pure practice failure
+    makeSub({ id: 10, time: 1735000000, verdict: "WRONG_ANSWER", contestId: 600, index: "B", rating: 1200 }),
+    // Submitted inside contest 601 clock window -> genuinely competed (unrated)
+    makeSub({ id: 11, time: 1730001800, verdict: "OK", contestId: 601, index: "A", rating: 800 }),
+  ];
+
+  const queue = buildUpsolveQueue({
+    ratingHistory: [],
+    submissions,
+    problemset,
+    contestList,
+    nowSec: 1735006000,
+  });
+
+  const keys = queue.items.map((i) => i.key).sort();
+  assert.deepEqual(keys, ["600-B", "601-C"]);
+});

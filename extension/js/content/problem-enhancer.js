@@ -110,9 +110,13 @@ export async function mountProblemEnhancer({ route, settings }) {
 
   let noteText = await loadProblemNote(problemKey);
   let noteSaveTimer = null;
+  let deferredBackgroundRender = false;
   let activeDrawer = ""; // "" | "notes" | "related"
   let relatedProblems = [];
-  let liveRoundActive = false;
+  let relatedLoaded = false;
+  let relatedError = "";
+  let liveGuardState = currentSettings.enhancements?.liveContestGuard === false ? "clear" : "checking"; // "checking" | "live" | "clear" | "error"
+  let liveRoundActive = liveGuardState === "live";
 
   // Timer state
   let timerSeconds = 0;
@@ -124,8 +128,12 @@ export async function mountProblemEnhancer({ route, settings }) {
   bar.className = "cfn-card";
   holder.insertAdjacentElement("afterbegin", bar);
 
+  function isGuardBlockingTags() {
+    return liveGuardState !== "clear";
+  }
+
   function applyTagSpoilerVisibility() {
-    const show = currentSettings.showProblemTags && !liveRoundActive;
+    const show = currentSettings.showProblemTags && !isGuardBlockingTags();
     const tagBoxes = document.querySelectorAll("#sidebar .tag-box");
     for (const tb of tagBoxes) {
       if (/^\*\d+$/.test(tb.textContent.trim())) continue;
@@ -133,10 +141,22 @@ export async function mountProblemEnhancer({ route, settings }) {
     }
   }
 
+  function renderIfNotTypingNotes() {
+    const activeNote = bar.querySelector("#cfn-prob-note-input");
+    if (activeNote && document.activeElement === activeNote) {
+      noteText = activeNote.value;
+      deferredBackgroundRender = true;
+      return;
+    }
+    deferredBackgroundRender = false;
+    render();
+  }
+
   function render() {
     const bm = currentSettings.bookmarks?.[problemKey];
     const adj = getAdjacentProblemUrls(route);
-    const showTagsNow = currentSettings.showProblemTags && !liveRoundActive;
+    const guardBlocking = isGuardBlockingTags();
+    const showTagsNow = currentSettings.showProblemTags && !guardBlocking;
     const listSelectHtml = (currentSettings.problemLists || [])
       .map(
         (l) =>
@@ -144,12 +164,20 @@ export async function mountProblemEnhancer({ route, settings }) {
       )
       .join("");
 
-    const tagsHtml = liveRoundActive
-      ? `<span class="cfn-badge">Live Round Guard: spoilers &amp; recommendations paused</span>`
-      : showTagsNow
-      ? problemTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ") ||
-        `<span class="cfn-help">No tags</span>`
-      : `<span class="cfn-help">Tags hidden (spoiler mode)</span>`;
+    let tagsHtml = "";
+    if (liveGuardState === "checking") {
+      tagsHtml = `<span class="cfn-help">Checking live round status (tags hidden)...</span>`;
+    } else if (liveGuardState === "live") {
+      tagsHtml = `<span class="cfn-badge">Live Round Guard: spoilers &amp; recommendations paused</span>`;
+    } else if (liveGuardState === "error") {
+      tagsHtml = `<span class="cfn-badge">Live Round Guard: contest check unavailable; spoilers paused</span>`;
+    } else if (showTagsNow) {
+      tagsHtml =
+        problemTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ") ||
+        `<span class="cfn-help">No tags</span>`;
+    } else {
+      tagsHtml = `<span class="cfn-help">Tags hidden (spoiler mode)</span>`;
+    }
 
     let drawerHtml = "";
     if (activeDrawer === "notes") {
@@ -162,28 +190,34 @@ export async function mountProblemEnhancer({ route, settings }) {
           <textarea class="cfn-textarea" id="cfn-prob-note-input" rows="4" style="width:100%" placeholder="Write approach ideas, edge cases, or complexity notes...">${escapeHtml(noteText)}</textarea>
         </div>
       `;
-    } else if (activeDrawer === "related" && !liveRoundActive) {
+    } else if (activeDrawer === "related" && !guardBlocking) {
+      let relatedInner = `<div class="cfn-empty">Loading related problems from Codeforces problemset...</div>`;
+      if (relatedLoaded) {
+        if (relatedError) {
+          relatedInner = `<div class="cfn-empty" style="color:var(--cfn-danger)">${escapeHtml(relatedError)}</div>`;
+        } else if (relatedProblems.length > 0) {
+          relatedInner = `<div class="cfn-table-wrap"><table class="cfn-table">
+              <thead><tr><th>Problem</th><th>Rating</th><th>Shared Tags</th></tr></thead>
+              <tbody>
+                ${relatedProblems
+                  .map(
+                    (p) => `<tr>
+                      <td><a href="${safeCodeforcesUrl(p.url)}"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                      <td class="cfn-mono">${escapeHtml(p.rating ?? "—")}</td>
+                      <td>${p.matchedWeakTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ")}</td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table></div>`;
+        } else {
+          relatedInner = `<div class="cfn-empty">No related problems found in this rating band.</div>`;
+        }
+      }
       drawerHtml = `
         <div style="margin-top:10px;border-top:1px solid var(--cfn-border);padding-top:10px">
           <div class="cfn-kpi-label" style="margin-bottom:6px">Related Problems</div>
-          ${
-            relatedProblems.length > 0
-              ? `<table class="cfn-table">
-                  <thead><tr><th>Problem</th><th>Rating</th><th>Shared Tags</th></tr></thead>
-                  <tbody>
-                    ${relatedProblems
-                      .map(
-                        (p) => `<tr>
-                          <td><a href="${safeCodeforcesUrl(p.url)}"><span class="cfn-mono">${p.contestId}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
-                          <td class="cfn-mono">${p.rating ?? "—"}</td>
-                          <td>${p.matchedWeakTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ")}</td>
-                        </tr>`
-                      )
-                      .join("")}
-                  </tbody>
-                </table>`
-              : `<div class="cfn-empty">Loading related problems from cached Codeforces problemset...</div>`
-          }
+          ${relatedInner}
         </div>
       `;
     }
@@ -223,12 +257,12 @@ export async function mountProblemEnhancer({ route, settings }) {
           <button class="cfn-btn cfn-btn-sm" id="cfn-prob-timer-toggle" type="button">${timerRunning ? "Pause" : "Start Timer"}</button>
           <button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="cfn-prob-timer-reset" type="button">Reset</button>
           <button class="cfn-btn cfn-btn-sm ${activeDrawer === "notes" ? "cfn-btn-primary" : ""}" id="cfn-prob-notes-btn" type="button">Notes${noteText ? " •" : ""}</button>
-          ${liveRoundActive ? "" : `<button class="cfn-btn cfn-btn-sm ${activeDrawer === "related" ? "cfn-btn-primary" : ""}" id="cfn-prob-related-btn" type="button">Related</button>`}
+          ${guardBlocking ? "" : `<button class="cfn-btn cfn-btn-sm ${activeDrawer === "related" ? "cfn-btn-primary" : ""}" id="cfn-prob-related-btn" type="button">Related</button>`}
         </div>
       </div>
 
       <div class="cfn-toolbar">
-        ${liveRoundActive ? "" : `<button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="cfn-prob-toggle-tags" type="button">${currentSettings.showProblemTags ? "Hide Tags" : "Show Tags"}</button>`}
+        ${guardBlocking ? "" : `<button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="cfn-prob-toggle-tags" type="button">${currentSettings.showProblemTags ? "Hide Tags" : "Show Tags"}</button>`}
         ${tagsHtml}
       </div>
       ${drawerHtml}
@@ -344,25 +378,35 @@ export async function mountProblemEnhancer({ route, settings }) {
         await saveProblemNote(problemKey, noteText);
         const s = bar.querySelector("#cfn-prob-note-status");
         if (s) s.textContent = "Saved";
+        if (deferredBackgroundRender) {
+          deferredBackgroundRender = false;
+          render();
+        }
       });
     }
   }
 
   render();
 
-  // Enforce Live-Contest Safety Guard first so tags & related recs stay hidden during active rounds
-  try {
-    if (currentSettings.enhancements?.liveContestGuard !== false) {
+  // Enforce fail-closed Live-Contest Safety Guard before revealing tags or related recs
+  if (currentSettings.enhancements?.liveContestGuard !== false) {
+    try {
       const contestRes = await sendBackground("CFN_GET_CONTEST_LIST", { gym: false });
       liveRoundActive = Boolean(isContestLiveNow(contestRes.data || [], route.contestId));
+      liveGuardState = liveRoundActive ? "live" : "clear";
       if (liveRoundActive) {
         if (activeDrawer === "related") activeDrawer = "";
-        render();
+        renderIfNotTypingNotes();
         return;
       }
+      renderIfNotTypingNotes();
+    } catch {
+      liveRoundActive = false;
+      liveGuardState = "error";
+      if (activeDrawer === "related") activeDrawer = "";
+      renderIfNotTypingNotes();
+      return;
     }
-  } catch {
-    liveRoundActive = false;
   }
 
   // Enrich rating, tags, and related recommendations from cached problemset API
@@ -407,9 +451,13 @@ export async function mountProblemEnhancer({ route, settings }) {
       maxRating: Math.min(3500, baseR + 200),
       limit: 6,
     }).filter((p) => p.key !== problemKey).slice(0, 5);
+    relatedLoaded = true;
+    relatedError = "";
 
-    render();
-  } catch {
-    // Non-fatal if API is unreachable; typography, timer, notes, bookmarks still work.
+    renderIfNotTypingNotes();
+  } catch (err) {
+    relatedLoaded = true;
+    relatedError = err?.message || "Could not load related problems right now.";
+    renderIfNotTypingNotes();
   }
 }

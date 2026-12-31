@@ -13,6 +13,7 @@ import {
   loadSettings,
   makeCacheKey,
   markContestNotified,
+  sanitizeSettings,
   saveProblemNote,
   saveSettings,
   setCachedEntry,
@@ -295,6 +296,82 @@ test("exports and restores backup JSON including notes while preserving cache is
   assert.equal(destStorage.map.has(NOTES_PREFIX + "old-999"), false);
 
   await assert.rejects(() => importExtensionBackup("{not valid json", destStorage), /Invalid JSON/);
+
+  // Wrong JSON file (e.g. package.json) must be rejected without wiping existing user data or notes
+  await assert.rejects(
+    () =>
+      importExtensionBackup(
+        JSON.stringify({ name: "unrelated-project", version: "1.0.0", scripts: { test: "node" } }),
+        destStorage,
+        { mode: "replace" }
+      ),
+    /CF-NEXUS backup/
+  );
+  assert.equal((await loadSettings(destStorage)).handle, "Benq");
+  assert.equal(await loadProblemNote("1950-A", destStorage), "Use greedy prefix scan.");
+});
+
+test("sanitizeSettings drops null or malformed XSS bookmark entries cleanly", () => {
+  const cleaned = sanitizeSettings({
+    bookmarks: {
+      nullEntry: null,
+      xssContestId: {
+        key: "bad-A",
+        contestId: '1950"><img src=x onerror=alert(1)>',
+        index: "A",
+        name: "Evil",
+      },
+      xssIndex: {
+        key: "1950-bad",
+        contestId: 1950,
+        index: 'A" onclick="alert(1)',
+        name: "Evil2",
+      },
+      validItem: {
+        key: "1950-A",
+        contestId: 1950,
+        index: "A",
+        name: "Safe Problem",
+        rating: 800,
+        tags: ["math"],
+        lists: ["To Upsolve"],
+      },
+    },
+  });
+
+  assert.deepEqual(Object.keys(cleaned.bookmarks), ["1950-A"]);
+  assert.equal(cleaned.bookmarks["1950-A"].contestId, 1950);
+  assert.equal(cleaned.bookmarks["1950-A"].index, "A");
+});
+
+test("returns fetched submissions cleanly even when storage quota rejects caching", async () => {
+  const tinyQuotaStorage = createMemoryStorage({ maxSetBytes: 80 });
+  const client = createCodeforcesClient({
+    fetchFn: async () => ({
+      status: 200,
+      async json() {
+        return {
+          status: "OK",
+          result: [
+            {
+              id: 777,
+              creationTimeSeconds: 1735000000,
+              verdict: "OK",
+              programmingLanguage: "GNU C++20",
+              problem: { contestId: 1950, index: "A", name: "Large Account Prob", rating: 800, tags: ["math"] },
+            },
+          ],
+        };
+      },
+    }),
+    storage: tinyQuotaStorage,
+    minIntervalMs: 1,
+  });
+
+  const res = await client.getUserStatus("tourist");
+  assert.equal(res.fromCache, false);
+  assert.equal(res.data.length, 1);
+  assert.equal(res.data[0].id, 777);
 });
 
 test("tracks notified contest IDs and prunes expired notification markers", async () => {

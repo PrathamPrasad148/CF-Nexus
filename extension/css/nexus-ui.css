@@ -22,6 +22,8 @@
   font-size: 13px;
   line-height: 1.5;
   box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cfn-card *,
@@ -129,6 +131,8 @@
   padding: 6px 10px;
   font-family: var(--cfn-font-sans);
   font-size: 12.5px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cfn-input:focus,
@@ -143,11 +147,13 @@
 .cfn-segmented {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 3px;
   padding: 3px;
   background: var(--cfn-bg-main);
   border: 1px solid var(--cfn-border);
   border-radius: 9px;
+  max-width: 100%;
 }
 
 .cfn-seg-btn {
@@ -540,6 +546,14 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cfn-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .cfn-table {

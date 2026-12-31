@@ -42,8 +42,11 @@ class CDPClient:
             await self.ws.close()
 
     async def _read_loop(self):
+        ws = self.ws
+        if ws is None:
+            return
         try:
-            async for raw in self.ws:
+            async for raw in ws:
                 msg = json.loads(raw)
                 if "id" in msg:
                     fut = self.pending.pop(msg["id"], None)
@@ -55,11 +58,14 @@ class CDPClient:
             pass
 
     async def call(self, method: str, params: dict | None = None):
+        ws = self.ws
+        if ws is None:
+            raise RuntimeError("CDPClient is not connected")
         self.next_id += 1
         cid = self.next_id
         fut = asyncio.get_running_loop().create_future()
         self.pending[cid] = fut
-        await self.ws.send(json.dumps({"id": cid, "method": method, "params": params or {}}))
+        await ws.send(json.dumps({"id": cid, "method": method, "params": params or {}}))
         res = await asyncio.wait_for(fut, timeout=25)
         if "error" in res:
             raise RuntimeError(f"CDP error on {method}: {res['error']}")

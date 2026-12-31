@@ -104,6 +104,15 @@ export function createCodeforcesClient({
   const schedule = createRateLimiter({ minIntervalMs, sleepFn, nowFn });
   const inFlight = new Map();
 
+  async function safeSetCachedEntry(key, data, ttlMs, now) {
+    try {
+      return await setCachedEntry(key, data, ttlMs, storage, now);
+    } catch {
+      // Never discard already-fetched API data if storage quota rejects caching a large payload.
+      return null;
+    }
+  }
+
   async function requestEndpoint(endpoint, params = {}) {
     const search = new URLSearchParams();
     const sortedKeys = Object.keys(params).sort();
@@ -241,11 +250,10 @@ export function createCodeforcesClient({
         if (!user || !user.handle) continue;
         const lower = user.handle.toLowerCase();
         usersByHandle[lower] = user;
-        await setCachedEntry(
+        await safeSetCachedEntry(
           makeCacheKey("user_info", lower),
           user,
           TTL_USER_INFO_MS,
-          storage,
           now
         );
       }
@@ -293,7 +301,7 @@ export function createCodeforcesClient({
     const result = await requestEndpoint("user.rating", { handle: clean });
     const list = Array.isArray(result) ? result : [];
     const now = nowFn();
-    await setCachedEntry(cacheKey, list, TTL_USER_RATING_MS, storage, now);
+    await safeSetCachedEntry(cacheKey, list, TTL_USER_RATING_MS, now);
     return { data: list, fromCache: false, savedAt: now };
   }
 
@@ -329,7 +337,7 @@ export function createCodeforcesClient({
     }
 
     const now = nowFn();
-    await setCachedEntry(cacheKey, allCompact, TTL_USER_STATUS_MS, storage, now);
+    await safeSetCachedEntry(cacheKey, allCompact, TTL_USER_STATUS_MS, now);
     return { data: allCompact, fromCache: false, savedAt: now };
   }
 
@@ -345,7 +353,7 @@ export function createCodeforcesClient({
     const result = await requestEndpoint("problemset.problems", {});
     const compact = compactProblemset(result);
     const now = nowFn();
-    await setCachedEntry(cacheKey, compact, TTL_PROBLEMSET_MS, storage, now);
+    await safeSetCachedEntry(cacheKey, compact, TTL_PROBLEMSET_MS, now);
     return { data: compact, fromCache: false, savedAt: now };
   }
 
@@ -372,7 +380,7 @@ export function createCodeforcesClient({
         }))
       : [];
     const now = nowFn();
-    await setCachedEntry(cacheKey, list, TTL_CONTEST_LIST_MS, storage, now);
+    await safeSetCachedEntry(cacheKey, list, TTL_CONTEST_LIST_MS, now);
     return { data: list, fromCache: false, savedAt: now };
   }
 

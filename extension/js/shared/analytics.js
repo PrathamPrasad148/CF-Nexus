@@ -835,6 +835,7 @@ export function buildUpsolveQueue({
   const solvedKeys = new Set();
   const attemptsByKey = new Map();
   const subsByContestProblem = new Map();
+  const practiceFailedContests = new Set();
 
   for (const raw of Array.isArray(submissions) ? submissions : []) {
     const sub = normalizeSubmission(raw);
@@ -843,7 +844,19 @@ export function buildUpsolveQueue({
     const cid = sub.problem.contestId;
 
     if (typeof cid === "number" && cid > 0 && cid < 100000 && !liveContestIds.has(cid)) {
-      participatedContests.add(cid);
+      const meta = contestMetaMap.get(cid);
+      const startSec = meta?.startTimeSeconds;
+      const durSec = meta?.durationSeconds || 7200;
+      if (
+        typeof startSec === "number" &&
+        startSec > 0 &&
+        sub.creationTimeSeconds >= startSec &&
+        sub.creationTimeSeconds <= startSec + durSec
+      ) {
+        participatedContests.add(cid);
+      } else if (sub.verdict !== "OK") {
+        practiceFailedContests.add(cid);
+      }
     }
 
     if (sub.verdict === "OK") {
@@ -863,9 +876,10 @@ export function buildUpsolveQueue({
     }
   }
 
+  const targetContests = new Set([...participatedContests, ...practiceFailedContests]);
   const problemsByContest = new Map();
   const ensureContestProb = (p) => {
-    if (!p || typeof p.contestId !== "number" || !participatedContests.has(p.contestId)) return;
+    if (!p || typeof p.contestId !== "number" || !targetContests.has(p.contestId)) return;
     if (!problemsByContest.has(p.contestId)) {
       problemsByContest.set(p.contestId, new Map());
     }
@@ -886,10 +900,11 @@ export function buildUpsolveQueue({
   const contestCards = [];
   const allItems = [];
 
-  for (const cid of participatedContests) {
+  for (const cid of targetContests) {
     const probMap = problemsByContest.get(cid);
     if (!probMap || probMap.size === 0) continue;
 
+    const isCompetedRound = participatedContests.has(cid);
     const sortedProbs = Array.from(probMap.values()).sort((a, b) =>
       String(a.index || "").localeCompare(String(b.index || ""), undefined, { numeric: true })
     );
@@ -913,6 +928,9 @@ export function buildUpsolveQueue({
         continue;
       }
       const attempt = attemptsByKey.get(key);
+      if (!attempt && !isCompetedRound) {
+        continue;
+      }
       const status = attempt ? "attempted_failed" : "unreached";
       if (status === "attempted_failed") attemptedFailedCount += 1;
       else unreachedCount += 1;

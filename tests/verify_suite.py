@@ -54,8 +54,11 @@ class CDPClient:
             await self.ws.close()
 
     async def _read_loop(self):
+        ws = self.ws
+        if ws is None:
+            return
         try:
-            async for raw in self.ws:
+            async for raw in ws:
                 msg = json.loads(raw)
                 if "id" in msg:
                     fut = self.pending.pop(msg["id"], None)
@@ -67,11 +70,14 @@ class CDPClient:
             pass
 
     async def call(self, method: str, params: dict | None = None):
+        ws = self.ws
+        if ws is None:
+            raise RuntimeError("CDPClient is not connected")
         self.next_id += 1
         cid = self.next_id
         fut = asyncio.get_running_loop().create_future()
         self.pending[cid] = fut
-        await self.ws.send(json.dumps({"id": cid, "method": method, "params": params or {}}))
+        await ws.send(json.dumps({"id": cid, "method": method, "params": params or {}}))
         res = await asyncio.wait_for(fut, timeout=30)
         if "error" in res:
             raise RuntimeError(f"CDP error on {method}: {res['error']}")
@@ -85,6 +91,22 @@ class CDPClient:
         if "exceptionDetails" in res:
             raise RuntimeError(f"JS exception: {res['exceptionDetails']}")
         return res.get("result", {}).get("value")
+
+
+def rgb_pixel(img: Image.Image, xy: tuple[int, int]) -> tuple[int, int, int]:
+    px = img.getpixel(xy)
+    if not isinstance(px, tuple) or len(px) < 3:
+        raise AssertionError(f"Expected RGB pixel tuple at {xy}, got {px!r}")
+    return (int(px[0]), int(px[1]), int(px[2]))
+
+
+def rgb_pixels(img: Image.Image) -> list[tuple[int, int, int]]:
+    out: list[tuple[int, int, int]] = []
+    for px in img.get_flattened_data():
+        if not isinstance(px, tuple) or len(px) < 3:
+            raise AssertionError(f"Expected RGB pixel tuple, got {px!r}")
+        out.append((int(px[0]), int(px[1]), int(px[2])))
+    return out
 
 
 def find_free_port() -> int:
@@ -144,7 +166,12 @@ def terminate_browser(proc):
 
 
 def build_cf_fixture_html(page_kind: str) -> str:
-    header = """
+    header_user = (
+        '<a href="/enter">Enter</a> | <a href="/register">Register</a>'
+        if page_kind == "home_guest"
+        else '<a href="/profile/Benq">Benq</a> | <a href="/logout">Logout</a>'
+    )
+    header = f"""
     <div id="header" style="position: relative;">
       <div style="float:left; max-height: 60px;">
         <a href="/"><img height="65" style="height: 65px;" src="/__cf_logo.png" alt="Codeforces" title="Codeforces"/></a>
@@ -166,7 +193,7 @@ def build_cf_fixture_html(page_kind: str) -> str:
             <div class="bell-details__recent-link"><a href="/notifications">All notifications</a></div>
           </div>
         </div>
-        <a href="/profile/Benq">Benq</a> | <a href="/logout">Logout</a>
+        {header_user}
       </div>
       <br style="clear: both;"/>
     </div>
@@ -181,7 +208,7 @@ def build_cf_fixture_html(page_kind: str) -> str:
     </div>
     <div class="alert alert-success" style="margin: 10px 0; padding: 8px 12px; text-align: center;">Codeforces Round announcement banner</div>
     """
-    if page_kind == "home":
+    if page_kind in ("home", "home_guest"):
         body = """
         <div id="body">
           <div id="sidebar"><div class="roundbox sidebox"><div class="caption titled">Pay attention</div><div>Welcome to Codeforces</div></div></div>
@@ -516,7 +543,9 @@ def start_fixture_server(ext_dir: pathlib.Path, port_holder: dict, storage_holde
                 return
 
             kind = "home"
-            if self.path.startswith("/profile/"):
+            if "guest=1" in self.path:
+                kind = "home_guest"
+            elif self.path.startswith("/profile/"):
                 kind = "profile"
             elif self.path.startswith("/problemset/problem/") or "/problem/" in self.path:
                 kind = "problem"
@@ -671,21 +700,82 @@ async def main():
             )
             shot_set = await dash.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "verify_settings_dark.png").write_bytes(base64.b64decode(shot_set["data"]))
-            # Verify Backup & Restore round-trip + Contest Reminders controls in Settings
-            backup_check = await dash.eval_js(
+            # Verify Backup & Restore wrong-file guard + UI confirmation + Reset confirmation in Settings
+            settings_safety = await dash.eval_js(
                 """
                 (async () => {
                   const hasExport = Boolean(document.getElementById('set-export-backup'));
                   const hasImport = Boolean(document.getElementById('set-import-btn'));
                   const hasRem = Boolean(document.getElementById('set-reminder-enabled'));
+
+                  // 1. Reset All Settings must require confirmation without erasing handle on first click
+                  document.getElementById('set-reset-all').click();
+                  const resetConfirmShown = Boolean(document.getElementById('set-confirm-reset'));
+                  document.getElementById('set-cancel-reset').click();
+
+                  // 2. Uploading non-CF-NEXUS JSON (e.g. package.json) must be rejected cleanly
+                  const fileInp = document.getElementById('set-import-file');
+                  const badDt = new DataTransfer();
+                  badDt.items.add(new File([JSON.stringify({ name: 'pkg', version: '1.0.0' })], 'package.json', { type: 'application/json' }));
+                  fileInp.files = badDt.files;
+                  fileInp.dispatchEvent(new Event('change', { bubbles: true }));
+                  await new Promise((r) => setTimeout(r, 120));
+                  const badRejected = !document.getElementById('set-import-confirm-box') && document.body.textContent.includes('CF-NEXUS backup');
+
+                  // 3. Valid backup export must preview confirmation box before replacing
                   const exp = await chrome.runtime.sendMessage({ type: 'CFN_EXPORT_BACKUP' });
                   if (!exp?.ok || exp.result?.app !== 'CF-NEXUS') return { ok: false, exp };
-                  const imp = await chrome.runtime.sendMessage({ type: 'CFN_IMPORT_BACKUP', payload: JSON.stringify(exp.result) });
-                  return { hasExport, hasImport, hasRem, ok: Boolean(imp?.ok), handle: imp?.result?.settings?.handle };
+                  const goodDt = new DataTransfer();
+                  goodDt.items.add(new File([JSON.stringify(exp.result)], 'cf-nexus-backup.json', { type: 'application/json' }));
+                  const fileInp2 = document.getElementById('set-import-file');
+                  fileInp2.files = goodDt.files;
+                  fileInp2.dispatchEvent(new Event('change', { bubbles: true }));
+                  await new Promise((r) => setTimeout(r, 120));
+                  const previewShown = Boolean(document.getElementById('set-confirm-import'));
+                  document.getElementById('set-confirm-import').click();
+                  return { hasExport, hasImport, hasRem, resetConfirmShown, badRejected, previewShown };
                 })()
                 """
             )
-            assert backup_check["hasExport"] and backup_check["hasImport"] and backup_check["hasRem"] and backup_check["ok"], backup_check
+            await wait_until(
+                lambda: dash.eval_js("Boolean(document.getElementById('set-handle')?.value === 'Benq' && !document.getElementById('set-import-confirm-box'))"),
+                timeout=15.0,
+                desc="Confirmed backup restore finished cleanly",
+            )
+            assert all(settings_safety.values()), settings_safety
+
+            # Verify Dashboard fits cleanly at 390px narrow mobile width without horizontal overflow
+            await dash.call("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True})
+            for tab_name in ("warroom", "compare", "streak", "calendar", "practice", "settings"):
+                await dash.eval_js(f"document.querySelector('[data-dash-tab=\"{tab_name}\"]').click()")
+                await asyncio.sleep(0.15)
+                overflow_390 = await dash.eval_js("({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+                assert overflow_390["sw"] <= overflow_390["iw"], f"Dashboard {tab_name} overflowed at 390px: {overflow_390}"
+            await dash.call("Emulation.setDeviceMetricsOverride", {"width": 1360, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+            await asyncio.sleep(0.1)
+
+            # Verify failed profile load on saved handle shows error + Retry instead of 'Connect Codeforces Handle'
+            await dash.eval_js("document.querySelector('[data-dash-tab=\"settings\"]').click()")
+            await wait_until(lambda: dash.eval_js("Boolean(document.getElementById('set-handle'))"), desc="Settings ready before failed-handle check")
+            await dash.eval_js("document.getElementById('set-handle').value = 'no_such_cf_user_99999_xyz'; document.getElementById('dash-settings-form').requestSubmit();")
+            await wait_until(
+                lambda: dash.eval_js("document.getElementById('dash-status')?.textContent?.toLowerCase().includes('not found')"),
+                timeout=20.0,
+                desc="Nonexistent handle API error",
+            )
+            await dash.eval_js("document.querySelector('[data-dash-tab=\"warroom\"]').click()")
+            fallback_check = await dash.eval_js(
+                "({ noOnboard: !document.getElementById('dash-onboard-form'), hasRetry: Boolean(document.getElementById('dash-fallback-retry')), txt: document.getElementById('dash-main')?.textContent || '' })"
+            )
+            assert fallback_check["noOnboard"] and fallback_check["hasRetry"] and "no_such_cf_user_99999_xyz" in fallback_check["txt"], fallback_check
+            await dash.eval_js("document.querySelector('[data-dash-tab=\"settings\"]').click()")
+            await wait_until(lambda: dash.eval_js("Boolean(document.getElementById('set-handle'))"), desc="Settings ready to restore Benq")
+            await dash.eval_js("document.getElementById('set-handle').value = 'Benq'; document.getElementById('dash-settings-form').requestSubmit();")
+            await wait_until(
+                lambda: dash.eval_js("document.getElementById('dash-handle-badge')?.textContent?.includes('3676') && document.getElementById('dash-status')?.classList.contains('cfn-hidden')"),
+                timeout=20.0,
+                desc="Benq restored in Settings",
+            )
 
             await dash.eval_js("document.querySelector('[data-dash-tab=\"practice\"]').click()")
             await wait_until(
@@ -693,12 +783,57 @@ async def main():
                 timeout=35.0,
                 desc="Dashboard PRACTICE Upsolve Queue",
             )
+            up_check = await dash.eval_js(
+                """
+                (async () => {
+                  const inp = document.getElementById('cfn-up-search');
+                  inp.focus();
+                  inp.value = 'z';
+                  inp.dispatchEvent(new Event('input', { bubbles: true }));
+                  inp.value = 'zz';
+                  inp.dispatchEvent(new Event('input', { bubbles: true }));
+                  const keptFocus = document.activeElement?.id === 'cfn-up-search' && inp.value === 'zz';
+                  inp.value = '';
+                  inp.dispatchEvent(new Event('input', { bubbles: true }));
+                  const bmBtn = document.querySelector('#cfn-up-results [data-prac-bm]');
+                  let bmToggled = true;
+                  if (bmBtn) {
+                    const before = bmBtn.textContent.trim();
+                    bmBtn.click();
+                    await new Promise((r) => setTimeout(r, 80));
+                    const after = bmBtn.textContent.trim();
+                    bmBtn.click();
+                    await new Promise((r) => setTimeout(r, 80));
+                    bmToggled = before !== after;
+                  }
+                  return { keptFocus, bmToggled };
+                })()
+                """
+            )
+            assert up_check["keptFocus"] and up_check["bmToggled"], up_check
+
             await dash.eval_js("document.querySelector('[data-practice-sub=\"ladders\"]').click()")
             await wait_until(lambda: dash.eval_js("Boolean(document.getElementById('cfn-lad-topic'))"), desc="Practice Topic Ladders")
             await dash.eval_js("document.querySelector('[data-practice-sub=\"mashup\"]').click()")
             await wait_until(lambda: dash.eval_js("Boolean(document.getElementById('cfn-mashup-form'))"), desc="Practice Mashup Generator")
             shot_prac = await dash.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "verify_practice_dark.png").write_bytes(base64.b64decode(shot_prac["data"]))
+            mash_check = await dash.eval_js(
+                """
+                (() => {
+                  const tagsEl = document.getElementById('cfn-mash-tags');
+                  tagsEl.value = 'dp';
+                  tagsEl.dispatchEvent(new Event('input', { bubbles: true }));
+                  document.getElementById('cfn-vtimer-toggle').click();
+                  const keptTags = document.getElementById('cfn-mash-tags')?.value === 'dp';
+                  document.getElementById('cfn-vtimer-reset').click();
+                  document.getElementById('cfn-mash-tags').value = '';
+                  document.getElementById('cfn-mash-tags').dispatchEvent(new Event('input', { bubbles: true }));
+                  return { keptTags };
+                })()
+                """
+            )
+            assert mash_check["keptTags"], mash_check
 
             await dash.eval_js("document.querySelector('[data-dash-tab=\"calendar\"]').click()")
             await wait_until(
@@ -1467,13 +1602,13 @@ async def main():
             # Sample transparent tex-formula: corner bg must be dark, max pixel inside must be light
             wb = boxes["cfn-test-tex-whitebox"]
             wb_crop = im_prob.crop((wb["x"] + 2, wb["y"] + 2, wb["x"] + wb["w"] - 2, wb["y"] + wb["h"] - 2))
-            wb_px = list(wb_crop.get_flattened_data())
-            wb_corner = im_prob.getpixel((wb["x"] + 4, wb["y"] + 4))
+            wb_px = rgb_pixels(wb_crop)
+            wb_corner = rgb_pixel(im_prob, (wb["x"] + 4, wb["y"] + 4))
             assert max(wb_corner) < 40, f"White-box formula background leaked white in dark mode: {wb_corner}"
             assert max(max(p) for p in wb_px) > 190, "White-box formula glyphs are not clearly visible in dark mode"
             tb = boxes["cfn-test-tex-trans"]
             tb_crop = im_prob.crop((tb["x"], tb["y"], tb["x"] + tb["w"], tb["y"] + tb["h"]))
-            tb_px = list(tb_crop.get_flattened_data())
+            tb_px = rgb_pixels(tb_crop)
             assert min(max(p) for p in tb_px) < 40 and max(max(p) for p in tb_px) > 180, "Transparent formula contrast failed"
 
             # Scroll Note / diagrams / ordinary photo into view & sample ordinary photo pixels
@@ -1486,7 +1621,7 @@ async def main():
             note_bytes = base64.b64decode(shot_note_dark["data"])
             (ARTIFACT_DIR / "verify_note_dark.png").write_bytes(note_bytes)
             im_note = Image.open(io.BytesIO(note_bytes)).convert("RGB")
-            ob_corner = im_note.getpixel((ob["x"] + 6, ob["y"] + 6))
+            ob_corner = rgb_pixel(im_note, (ob["x"] + 6, ob["y"] + 6))
             assert ob_corner[2] > 180 and ob_corner[0] < 60, f"Ordinary photo was unexpectedly inverted: {ob_corner}"
 
             # Also verify Light Mode leaves all math formulas & graphics untouched and samples legible!
@@ -1675,6 +1810,28 @@ async def main():
             ac_color = await fp.eval_js("getComputedStyle(document.querySelector('.verdict-accepted')).color")
             assert ac_color == "rgb(54, 217, 139)", f"Expected #36D98B accepted verdict color, got {ac_color}"
             print("5g. Submissions Page verified (dark redesign + verdict legibility).")
+
+            # Verify Floating Panel renders invalid handle error cleanly when no handle is configured
+            storage_holder["data"]["cfn_settings"]["handle"] = ""
+            await load_fixture_page(fp, "/?guest=1")
+            await wait_until(lambda: fp.eval_js("Boolean(document.getElementById('cfn-float-launcher'))"), desc="Launcher for invalid handle test")
+            await fp.eval_js("document.getElementById('cfn-float-launcher').click()")
+            await wait_until(lambda: fp.eval_js("Boolean(document.getElementById('cfn-float-handle-input'))"), desc="Floating handle input")
+            await fp.eval_js(
+                """
+                (() => {
+                  const inp = document.getElementById('cfn-float-handle-input');
+                  inp.value = 'bad handle!';
+                  document.getElementById('cfn-float-handle-form').requestSubmit();
+                })()
+                """
+            )
+            float_err = await wait_until(
+                lambda: fp.eval_js("document.getElementById('cfn-float-handle-err')?.textContent || ''"),
+                desc="Floating panel invalid handle error displayed",
+            )
+            assert "valid Codeforces handle" in float_err, float_err
+            print("5h. Floating panel invalid handle error verified:", float_err)
 
             errors = [ev for ev in fp.events if ev.get("method") == "Runtime.exceptionThrown"]
             assert len(errors) == 0, f"Runtime exceptions detected: {errors}"

@@ -23,6 +23,7 @@ import {
   exportExtensionBackup,
   importExtensionBackup,
   loadSettings,
+  parseAndValidateBackup,
   resetSettings,
   saveSettings,
 } from "./shared/storage.js";
@@ -55,6 +56,8 @@ const state = {
   problemsetLoading: false,
   problemsetError: "",
   recommendations: [],
+  recommendationsLoaded: false,
+  recommendationsError: "",
   practiceSubTab: "upsolve",
   upsolveFilter: "all",
   upsolveQuery: "",
@@ -80,6 +83,11 @@ const state = {
   comparison: null,
   cacheSummary: null,
   settingsMessage: "",
+  confirmingReset: false,
+  pendingImport: null,
+  profileReqSeq: 0,
+  activeProfileLoad: null,
+  activeProfileHandle: "",
 };
 
 function escapeHtml(str) {
@@ -164,9 +172,41 @@ function renderEmptyHandlePrompt() {
   });
 }
 
-function renderWarroom() {
-  if (!state.analysis) {
+function renderProfileFallback(sectionName) {
+  if (!state.settings?.handle) {
     renderEmptyHandlePrompt();
+    return;
+  }
+  if (state.loading) {
+    dom.main.innerHTML = `<div class="cfn-card"><div style="display:flex;align-items:center;gap:10px"><span class="cfn-spinner"></span><span>Loading ${escapeHtml(sectionName)} for ${escapeHtml(state.settings.handle)}...</span></div></div>`;
+    return;
+  }
+  dom.main.innerHTML = `
+    <div class="cfn-card">
+      <div class="cfn-card-header" style="margin-bottom:0">
+        <div>
+          <h2 class="cfn-title">Unable to Load ${escapeHtml(sectionName)}</h2>
+          <p class="cfn-subtitle">Saved handle: <strong>${escapeHtml(state.settings.handle)}</strong>. ${escapeHtml(state.error || "Check your connection or retry syncing.")}</p>
+        </div>
+        <div class="cfn-toolbar">
+          <button class="cfn-btn cfn-btn-sm cfn-btn-primary" id="dash-fallback-retry" type="button">Retry</button>
+          <button class="cfn-btn cfn-btn-sm" id="dash-fallback-settings" type="button">Settings</button>
+        </div>
+      </div>
+    </div>
+  `;
+  dom.main.querySelector("#dash-fallback-retry")?.addEventListener("click", () => loadProfile(true));
+  dom.main.querySelector("#dash-fallback-settings")?.addEventListener("click", () => {
+    state.tab = "settings";
+    window.location.hash = "settings";
+    renderActiveTab();
+  });
+}
+
+function renderWarroom() {
+  if (state.tab !== "warroom") return;
+  if (!state.analysis) {
+    renderProfileFallback("Warroom Analytics");
     return;
   }
   const { profile, submissionsSummary, difficultyStats, tagStats, contestSummary } = state.analysis;
@@ -253,22 +293,26 @@ function renderWarroom() {
       </div>
       ${
         state.recommendations.length > 0
-          ? `<table class="cfn-table">
+          ? `<div class="cfn-table-wrap"><table class="cfn-table">
               <thead><tr><th>Problem</th><th>Rating</th><th>Weak Tags</th><th>Status</th></tr></thead>
               <tbody>
                 ${state.recommendations
                   .slice(0, 10)
                   .map(
                     (p) => `<tr>
-                      <td><a href="${p.url}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${p.contestId}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
-                      <td class="cfn-mono">${p.rating ?? "—"}</td>
+                      <td><a href="${p.url}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                      <td class="cfn-mono">${escapeHtml(p.rating ?? "—")}</td>
                       <td>${p.matchedWeakTags.map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ")}</td>
                       <td>${p.previouslyAttempted ? `<span class="cfn-pill cfn-pill-tried">Attempted</span>` : `<span class="cfn-pill cfn-pill-ok">Recommended</span>`}</td>
                     </tr>`
                   )
                   .join("")}
               </tbody>
-            </table>`
+            </table></div>`
+          : state.recommendationsError
+          ? `<div class="cfn-empty" style="color:var(--cfn-danger)">${escapeHtml(state.recommendationsError)}</div>`
+          : state.recommendationsLoaded
+          ? `<div class="cfn-empty">No unsolved weak-tag recommendations matched your current rating band.</div>`
           : `<div class="cfn-empty">Loading recommendations...</div>`
       }
     </div>
@@ -286,8 +330,9 @@ function renderWarroom() {
 }
 
 function renderCompare() {
+  if (state.tab !== "compare") return;
   if (!state.analysis) {
-    renderEmptyHandlePrompt();
+    renderProfileFallback("Profile Comparison");
     return;
   }
 
@@ -309,12 +354,12 @@ function renderCompare() {
     ];
     bodyHtml = `
       <div class="cfn-card">
-        <table class="cfn-table">
+        <div class="cfn-table-wrap"><table class="cfn-table">
           <thead><tr><th>Metric</th><th>${escapeHtml(p.handle)}</th><th>${escapeHtml(s.handle)}</th></tr></thead>
           <tbody>
             ${rows.map(([l, a, b]) => `<tr><td>${escapeHtml(l)}</td><td class="cfn-mono">${escapeHtml(a)}</td><td class="cfn-mono">${escapeHtml(b)}</td></tr>`).join("")}
           </tbody>
-        </table>
+        </table></div>
       </div>
       <div class="cfn-card">
         <h2 class="cfn-title" style="margin-bottom:10px">Rating History Overlay</h2>
@@ -343,6 +388,13 @@ function renderCompare() {
     e.preventDefault();
     const opp = dom.main.querySelector("#dash-cmp-input")?.value?.trim();
     if (!opp) return;
+    if (!isValidHandleSyntax(opp)) {
+      state.compareHandle = opp;
+      state.compareError = "Invalid Codeforces handle syntax.";
+      state.comparison = null;
+      renderCompare();
+      return;
+    }
     state.compareHandle = opp;
     state.compareLoading = true;
     state.compareError = "";
@@ -384,8 +436,9 @@ function renderCompare() {
 }
 
 function renderStreak() {
+  if (state.tab !== "streak") return;
   if (!state.streak) {
-    renderEmptyHandlePrompt();
+    renderProfileFallback("Streak & Contribution Heatmap");
     return;
   }
   const st = state.streak;
@@ -480,7 +533,7 @@ function formatClockSeconds(sec) {
     : `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
 
-async function toggleBookmarkItem(item) {
+async function toggleBookmarkItem(item, btnEl = null) {
   const nextBm = { ...(state.settings.bookmarks || {}) };
   if (nextBm[item.key]) {
     delete nextBm[item.key];
@@ -498,10 +551,84 @@ async function toggleBookmarkItem(item) {
     };
   }
   state.settings = await saveSettings({ bookmarks: nextBm });
-  renderPracticeTab();
+  if (btnEl && document.body.contains(btnEl)) {
+    btnEl.textContent = nextBm[item.key] ? "★" : "☆";
+  } else {
+    renderPracticeTab();
+  }
+}
+
+function filterUpsolveContests(queue) {
+  const minR = state.upsolveMinRating ? Number.parseInt(state.upsolveMinRating, 10) : null;
+  const maxR = state.upsolveMaxRating ? Number.parseInt(state.upsolveMaxRating, 10) : null;
+  const qLower = state.upsolveQuery.trim().toLowerCase();
+
+  return queue.contests
+    .map((c) => {
+      const probs = c.problems.filter((p) => {
+        if (state.upsolveFilter !== "all" && p.status !== state.upsolveFilter) return false;
+        if (minR !== null && !Number.isNaN(minR) && (typeof p.rating !== "number" || p.rating < minR)) return false;
+        if (maxR !== null && !Number.isNaN(maxR) && (typeof p.rating !== "number" || p.rating > maxR)) return false;
+        if (
+          qLower &&
+          !p.name.toLowerCase().includes(qLower) &&
+          !p.key.toLowerCase().includes(qLower) &&
+          !c.contestName.toLowerCase().includes(qLower)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      return { ...c, problems: probs };
+    })
+    .filter((c) => c.problems.length > 0);
+}
+
+function buildUpsolveResultsHtml(filteredContests, bookmarks) {
+  if (filteredContests.length === 0) {
+    return `<div class="cfn-empty">No matching upsolve items found. Great job clearing your contests!</div>`;
+  }
+  return filteredContests
+    .slice(0, 15)
+    .map(
+      (c) => `
+      <div class="cfn-card" style="background:var(--cfn-bg-secondary);margin:0 0 12px">
+        <div class="cfn-card-header" style="margin-bottom:8px">
+          <div>
+            <div class="cfn-title" style="font-size:13.5px"><a href="https://codeforces.com/contest/${c.contestId}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.contestName)}</a></div>
+            <div class="cfn-subtitle">${c.solvedInRound}/${c.totalInRound} solved · ${c.attemptedFailedCount} attempted failed · ${c.unreachedCount} unreached</div>
+          </div>
+        </div>
+        <div class="cfn-table-wrap"><table class="cfn-table">
+          <thead><tr><th>Problem</th><th>Rating</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            ${c.problems
+              .map((p) => {
+                const isBm = Boolean(bookmarks?.[p.key]);
+                return `<tr>
+                  <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                  <td class="cfn-mono">${escapeHtml(p.rating ?? "—")}</td>
+                  <td>${
+                    p.status === "attempted_failed"
+                      ? `<span class="cfn-pill cfn-pill-tried">${p.wrongAttempts}× ${escapeHtml(p.lastVerdict)}</span>`
+                      : `<span class="cfn-pill">Unreached</span>`
+                  }</td>
+                  <td style="text-align:right;white-space:nowrap">
+                    <button type="button" class="cfn-btn cfn-btn-sm cfn-btn-ghost" data-prac-bm="${escapeHtml(p.key)}" title="Bookmark">${isBm ? "★" : "☆"}</button>
+                    <button type="button" class="cfn-btn cfn-btn-sm cfn-btn-ghost" data-up-dismiss="${escapeHtml(p.key)}" title="Dismiss from upsolve queue">Dismiss</button>
+                  </td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table></div>
+      </div>`
+    )
+    .join("");
 }
 
 function renderPracticeTab() {
+  if (state.tab !== "practice") return;
   if (!state.problemset && !state.problemsetLoading && !state.problemsetError) {
     ensureProblemsetLoaded();
   }
@@ -521,6 +648,8 @@ function renderPracticeTab() {
     )
     .join("");
 
+  const practiceItemsByKey = new Map();
+  let upsolveQueue = null;
   let bodyHtml = "";
 
   if (state.practiceSubTab === "upsolve") {
@@ -531,45 +660,25 @@ function renderPracticeTab() {
     } else if (state.problemsetError && !state.problemset) {
       bodyHtml = `<div class="cfn-empty" style="color:var(--cfn-danger)">${escapeHtml(state.problemsetError)}</div>`;
     } else {
-      const queue = buildUpsolveQueue({
+      upsolveQueue = buildUpsolveQueue({
         ratingHistory: state.bundle?.ratingHistory || [],
         submissions: state.bundle?.submissions || [],
         problemset: state.problemset || [],
         contestList: state.contests || [],
         ignoredMap: state.settings.upsolveIgnored || {},
       });
-      const minR = state.upsolveMinRating ? Number.parseInt(state.upsolveMinRating, 10) : null;
-      const maxR = state.upsolveMaxRating ? Number.parseInt(state.upsolveMaxRating, 10) : null;
-      const qLower = state.upsolveQuery.trim().toLowerCase();
-
-      const filteredContests = queue.contests
-        .map((c) => {
-          const probs = c.problems.filter((p) => {
-            if (state.upsolveFilter !== "all" && p.status !== state.upsolveFilter) return false;
-            if (minR !== null && (typeof p.rating !== "number" || p.rating < minR)) return false;
-            if (maxR !== null && (typeof p.rating !== "number" || p.rating > maxR)) return false;
-            if (
-              qLower &&
-              !p.name.toLowerCase().includes(qLower) &&
-              !p.key.toLowerCase().includes(qLower) &&
-              !c.contestName.toLowerCase().includes(qLower)
-            ) {
-              return false;
-            }
-            return true;
-          });
-          return { ...c, problems: probs };
-        })
-        .filter((c) => c.problems.length > 0);
-
+      for (const p of upsolveQueue.items) {
+        practiceItemsByKey.set(p.key, p);
+      }
+      const filteredContests = filterUpsolveContests(upsolveQueue);
       const dismissedCount = Object.keys(state.settings.upsolveIgnored || {}).length;
 
       bodyHtml = `
         <div class="cfn-kpi-grid">
-          <div class="cfn-kpi"><div class="cfn-kpi-label">Upsolve Items</div><div class="cfn-kpi-value">${queue.summary.totalItems}</div></div>
-          <div class="cfn-kpi"><div class="cfn-kpi-label">Attempted &amp; Failed</div><div class="cfn-kpi-value cfn-neg">${queue.summary.attemptedFailedCount}</div></div>
-          <div class="cfn-kpi"><div class="cfn-kpi-label">Unreached</div><div class="cfn-kpi-value">${queue.summary.unreachedCount}</div></div>
-          <div class="cfn-kpi"><div class="cfn-kpi-label">Rounds With Pending</div><div class="cfn-kpi-value">${queue.summary.totalContests}</div></div>
+          <div class="cfn-kpi"><div class="cfn-kpi-label">Upsolve Items</div><div class="cfn-kpi-value">${upsolveQueue.summary.totalItems}</div></div>
+          <div class="cfn-kpi"><div class="cfn-kpi-label">Attempted &amp; Failed</div><div class="cfn-kpi-value cfn-neg">${upsolveQueue.summary.attemptedFailedCount}</div></div>
+          <div class="cfn-kpi"><div class="cfn-kpi-label">Unreached</div><div class="cfn-kpi-value">${upsolveQueue.summary.unreachedCount}</div></div>
+          <div class="cfn-kpi"><div class="cfn-kpi-label">Rounds With Pending</div><div class="cfn-kpi-value">${upsolveQueue.summary.totalContests}</div></div>
         </div>
 
         <div class="cfn-toolbar" style="margin-bottom:14px">
@@ -584,47 +693,7 @@ function renderPracticeTab() {
           ${dismissedCount > 0 ? `<button type="button" class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="cfn-up-restore">Restore Dismissed (${dismissedCount})</button>` : ""}
         </div>
 
-        ${
-          filteredContests.length > 0
-            ? filteredContests
-                .slice(0, 15)
-                .map(
-                  (c) => `
-                  <div class="cfn-card" style="background:var(--cfn-bg-secondary);margin:0 0 12px">
-                    <div class="cfn-card-header" style="margin-bottom:8px">
-                      <div>
-                        <div class="cfn-title" style="font-size:13.5px"><a href="https://codeforces.com/contest/${c.contestId}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.contestName)}</a></div>
-                        <div class="cfn-subtitle">${c.solvedInRound}/${c.totalInRound} solved · ${c.attemptedFailedCount} attempted failed · ${c.unreachedCount} unreached</div>
-                      </div>
-                    </div>
-                    <table class="cfn-table">
-                      <thead><tr><th>Problem</th><th>Rating</th><th>Status</th><th></th></tr></thead>
-                      <tbody>
-                        ${c.problems
-                          .map((p) => {
-                            const isBm = Boolean(state.settings.bookmarks?.[p.key]);
-                            return `<tr>
-                              <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${p.contestId}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
-                              <td class="cfn-mono">${p.rating ?? "—"}</td>
-                              <td>${
-                                p.status === "attempted_failed"
-                                  ? `<span class="cfn-pill cfn-pill-tried">${p.wrongAttempts}× ${escapeHtml(p.lastVerdict)}</span>`
-                                  : `<span class="cfn-pill">Unreached</span>`
-                              }</td>
-                              <td style="text-align:right;white-space:nowrap">
-                                <button type="button" class="cfn-btn cfn-btn-sm cfn-btn-ghost" data-prac-bm="${escapeHtml(p.key)}" title="Bookmark">${isBm ? "★" : "☆"}</button>
-                                <button type="button" class="cfn-btn cfn-btn-sm cfn-btn-ghost" data-up-dismiss="${escapeHtml(p.key)}" title="Dismiss from upsolve queue">Dismiss</button>
-                              </td>
-                            </tr>`;
-                          })
-                          .join("")}
-                      </tbody>
-                    </table>
-                  </div>`
-                )
-                .join("")
-            : `<div class="cfn-empty">No matching upsolve items found. Great job clearing your contests!</div>`
-        }
+        <div id="cfn-up-results">${buildUpsolveResultsHtml(filteredContests, state.settings.bookmarks)}</div>
       `;
     }
   } else if (state.practiceSubTab === "ladders") {
@@ -641,6 +710,9 @@ function renderPracticeTab() {
         maxRating: state.ladderMax,
         perStep: state.ladderPerStep,
       });
+      for (const p of ladder.items) {
+        practiceItemsByKey.set(p.key, p);
+      }
 
       const topicOptions = PRACTICE_TOPICS.map(
         (t) => `<option value="${escapeHtml(t.id)}" ${state.ladderTopic === t.id ? "selected" : ""}>${escapeHtml(t.label)}</option>`
@@ -671,7 +743,7 @@ function renderPracticeTab() {
 
         ${
           ladder.items.length > 0
-            ? `<table class="cfn-table">
+            ? `<div class="cfn-table-wrap"><table class="cfn-table">
                 <thead><tr><th>#</th><th>Problem</th><th>Rating</th><th>Solves</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                   ${ladder.items
@@ -679,8 +751,8 @@ function renderPracticeTab() {
                       const isBm = Boolean(state.settings.bookmarks?.[p.key]);
                       return `<tr>
                         <td class="cfn-mono">${idx + 1}</td>
-                        <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${p.contestId}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
-                        <td class="cfn-mono">${p.rating}</td>
+                        <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                        <td class="cfn-mono">${escapeHtml(p.rating)}</td>
                         <td class="cfn-mono">${p.solvedCount.toLocaleString()}</td>
                         <td>${
                           p.status === "solved"
@@ -694,7 +766,7 @@ function renderPracticeTab() {
                     })
                     .join("")}
                 </tbody>
-              </table>`
+              </table></div>`
             : `<div class="cfn-empty">No matching problems found for this topic and rating band.</div>`
         }
       `;
@@ -719,6 +791,9 @@ function renderPracticeTab() {
         });
       }
       const res = state.mashupResult || { items: [] };
+      for (const p of res.items || []) {
+        practiceItemsByKey.set(p.key, p);
+      }
       bodyHtml = `
         <form id="cfn-mashup-form" class="cfn-toolbar" style="margin-bottom:12px">
           <label class="cfn-help">Count:
@@ -744,7 +819,7 @@ function renderPracticeTab() {
 
         ${
           res.items.length > 0
-            ? `<table class="cfn-table">
+            ? `<div class="cfn-table-wrap"><table class="cfn-table">
                 <thead><tr><th>Slot</th><th>Problem</th><th>Rating</th><th>Tags</th><th></th></tr></thead>
                 <tbody>
                   ${res.items
@@ -752,15 +827,15 @@ function renderPracticeTab() {
                       const isBm = Boolean(state.settings.bookmarks?.[p.key]);
                       return `<tr>
                         <td class="cfn-mono" style="font-weight:700">${escapeHtml(p.slotLabel)}</td>
-                        <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${p.contestId}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
-                        <td class="cfn-mono">${p.rating}</td>
+                        <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer"><span class="cfn-mono">${escapeHtml(p.contestId)}${escapeHtml(p.index)}</span> · ${escapeHtml(p.name)}</a></td>
+                        <td class="cfn-mono">${escapeHtml(p.rating)}</td>
                         <td>${p.tags.slice(0, 3).map((t) => `<span class="cfn-pill">${escapeHtml(t)}</span>`).join(" ")}</td>
                         <td><button type="button" class="cfn-btn cfn-btn-sm cfn-btn-ghost" data-prac-bm="${escapeHtml(p.key)}">${isBm ? "★" : "☆"}</button></td>
                       </tr>`;
                     })
                     .join("")}
                 </tbody>
-              </table>`
+              </table></div>`
             : `<div class="cfn-empty">No unsolved problems matched those mashup filters. Try widening the rating band or clearing tags.</div>`
         }
       `;
@@ -780,6 +855,44 @@ function renderPracticeTab() {
     </div>
   `;
 
+  if (state.problemset) {
+    for (const raw of state.problemset) {
+      const c = raw.c ?? raw.contestId ?? null;
+      const idx = raw.i ?? raw.index ?? "";
+      const n = raw.n ?? raw.name ?? "";
+      const r = raw.r ?? raw.rating ?? null;
+      const tags = raw.tags || [];
+      const key = `${c}-${idx}`;
+      if (c !== null && idx && !practiceItemsByKey.has(key)) {
+        practiceItemsByKey.set(key, { key, contestId: c, index: idx, name: n, rating: r, tags });
+      }
+    }
+  }
+
+  function bindPracticeRowActions(scope) {
+    for (const dis of scope.querySelectorAll("[data-up-dismiss]")) {
+      dis.addEventListener("click", async () => {
+        const k = dis.dataset.upDismiss;
+        const nextIgnored = { ...(state.settings.upsolveIgnored || {}), [k]: true };
+        state.settings = await saveSettings({ upsolveIgnored: nextIgnored });
+        renderPracticeTab();
+      });
+    }
+    for (const bmBtn of scope.querySelectorAll("[data-prac-bm]")) {
+      bmBtn.addEventListener("click", () => {
+        const item = practiceItemsByKey.get(bmBtn.dataset.pracBm);
+        if (item) toggleBookmarkItem(item, bmBtn);
+      });
+    }
+  }
+
+  function refreshUpsolveResults() {
+    const mount = dom.main.querySelector("#cfn-up-results");
+    if (!mount || !upsolveQueue) return;
+    mount.innerHTML = buildUpsolveResultsHtml(filterUpsolveContests(upsolveQueue), state.settings.bookmarks);
+    bindPracticeRowActions(mount);
+  }
+
   for (const btn of dom.main.querySelectorAll("[data-practice-sub]")) {
     btn.addEventListener("click", () => {
       state.practiceSubTab = btn.dataset.practiceSub;
@@ -790,55 +903,31 @@ function renderPracticeTab() {
   for (const btn of dom.main.querySelectorAll("[data-up-filter]")) {
     btn.addEventListener("click", () => {
       state.upsolveFilter = btn.dataset.upFilter;
-      renderPracticeTab();
+      for (const b of dom.main.querySelectorAll("[data-up-filter]")) {
+        b.classList.toggle("is-active", b.dataset.upFilter === state.upsolveFilter);
+      }
+      refreshUpsolveResults();
     });
   }
 
   dom.main.querySelector("#cfn-up-search")?.addEventListener("input", (e) => {
     state.upsolveQuery = e.target.value;
-    renderPracticeTab();
+    refreshUpsolveResults();
   });
   dom.main.querySelector("#cfn-up-min")?.addEventListener("input", (e) => {
     state.upsolveMinRating = e.target.value;
-    renderPracticeTab();
+    refreshUpsolveResults();
   });
   dom.main.querySelector("#cfn-up-max")?.addEventListener("input", (e) => {
     state.upsolveMaxRating = e.target.value;
-    renderPracticeTab();
+    refreshUpsolveResults();
   });
   dom.main.querySelector("#cfn-up-restore")?.addEventListener("click", async () => {
     state.settings = await saveSettings({ upsolveIgnored: {} });
     renderPracticeTab();
   });
 
-  for (const dis of dom.main.querySelectorAll("[data-up-dismiss]")) {
-    dis.addEventListener("click", async () => {
-      const k = dis.dataset.upDismiss;
-      const nextIgnored = { ...(state.settings.upsolveIgnored || {}), [k]: true };
-      state.settings = await saveSettings({ upsolveIgnored: nextIgnored });
-      renderPracticeTab();
-    });
-  }
-
-  const practiceItemsByKey = new Map();
-  if (state.problemset) {
-    for (const raw of state.problemset) {
-      const c = raw.c ?? raw.contestId ?? null;
-      const idx = raw.i ?? raw.index ?? "";
-      const n = raw.n ?? raw.name ?? "";
-      const r = raw.r ?? raw.rating ?? null;
-      const tags = raw.tags || [];
-      if (c !== null && idx) {
-        practiceItemsByKey.set(`${c}-${idx}`, { key: `${c}-${idx}`, contestId: c, index: idx, name: n, rating: r, tags });
-      }
-    }
-  }
-  for (const bmBtn of dom.main.querySelectorAll("[data-prac-bm]")) {
-    bmBtn.addEventListener("click", () => {
-      const item = practiceItemsByKey.get(bmBtn.dataset.pracBm);
-      if (item) toggleBookmarkItem(item);
-    });
-  }
+  bindPracticeRowActions(dom.main);
 
   dom.main.querySelector("#cfn-lad-topic")?.addEventListener("change", (e) => {
     state.ladderTopic = e.target.value;
@@ -846,10 +935,11 @@ function renderPracticeTab() {
   });
   dom.main.querySelector("#cfn-lad-min")?.addEventListener("change", (e) => {
     state.ladderMin = Number.parseInt(e.target.value || "1200", 10);
+    if (state.ladderMax < state.ladderMin) state.ladderMax = state.ladderMin;
     renderPracticeTab();
   });
   dom.main.querySelector("#cfn-lad-max")?.addEventListener("change", (e) => {
-    state.ladderMax = Number.parseInt(e.target.value || "1600", 10);
+    state.ladderMax = Math.max(state.ladderMin, Number.parseInt(e.target.value || "1600", 10));
     renderPracticeTab();
   });
   for (const tBtn of dom.main.querySelectorAll("[data-lad-tier]")) {
@@ -860,6 +950,25 @@ function renderPracticeTab() {
       renderPracticeTab();
     });
   }
+
+  dom.main.querySelector("#cfn-mash-count")?.addEventListener("input", (e) => {
+    const val = Number.parseInt(e.target.value, 10);
+    if (!Number.isNaN(val)) state.mashupCount = val;
+  });
+  dom.main.querySelector("#cfn-mash-min")?.addEventListener("input", (e) => {
+    const val = Number.parseInt(e.target.value, 10);
+    if (!Number.isNaN(val)) state.mashupMin = val;
+  });
+  dom.main.querySelector("#cfn-mash-max")?.addEventListener("input", (e) => {
+    const val = Number.parseInt(e.target.value, 10);
+    if (!Number.isNaN(val)) state.mashupMax = val;
+  });
+  dom.main.querySelector("#cfn-mash-tags")?.addEventListener("input", (e) => {
+    state.mashupTags = e.target.value;
+  });
+  dom.main.querySelector("#cfn-mash-excl")?.addEventListener("change", (e) => {
+    state.mashupExcludeSolved = Boolean(e.target.checked);
+  });
 
   dom.main.querySelector("#cfn-mashup-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -908,6 +1017,7 @@ function renderPracticeTab() {
 }
 
 function renderCalendarTab() {
+  if (state.tab !== "calendar") return;
   if (!state.contests && !state.contestsLoading && !state.contestsError) {
     ensureContestsLoaded();
   }
@@ -955,6 +1065,7 @@ function formatCacheSummaryText(cacheSummary) {
 }
 
 function renderSettings() {
+  if (state.tab !== "settings") return;
   const s = state.settings;
   if (!s) return;
 
@@ -1075,7 +1186,7 @@ function renderSettings() {
         </div>
 
         <div class="cfn-card" style="background:var(--cfn-bg-secondary);margin:0 0 14px">
-          <div class="cfn-card-header" style="margin-bottom:0">
+          <div class="cfn-card-header" style="margin-bottom:${state.pendingImport ? "10px" : "0"}">
             <div>
               <div class="cfn-title" style="font-size:13.5px">Backup &amp; Restore</div>
               <div class="cfn-subtitle">Export or restore settings, bookmarks, personal lists &amp; all saved problem notes as JSON</div>
@@ -1086,6 +1197,17 @@ function renderSettings() {
               <input type="file" id="set-import-file" accept=".json,application/json" class="cfn-hidden" />
             </div>
           </div>
+          ${
+            state.pendingImport
+              ? `<div id="set-import-confirm-box" style="padding:10px 12px;border:1px solid var(--cfn-accent);border-radius:8px;background:var(--cfn-bg-main);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                  <span style="font-size:12px">Replace current settings, bookmarks &amp; notes with <strong>${escapeHtml(state.pendingImport.fileName)}</strong> (${escapeHtml(state.pendingImport.summary)})?</span>
+                  <div class="cfn-toolbar">
+                    <button class="cfn-btn cfn-btn-sm cfn-btn-primary" id="set-confirm-import" type="button">Confirm Replace</button>
+                    <button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="set-cancel-import" type="button">Cancel</button>
+                  </div>
+                </div>`
+              : ""
+          }
         </div>
 
         <div class="cfn-card" style="background:var(--cfn-bg-secondary);margin:0 0 16px">
@@ -1102,7 +1224,15 @@ function renderSettings() {
         </div>
 
         <div class="cfn-toolbar" style="justify-content:space-between">
-          <button class="cfn-btn" id="set-reset-all" type="button" style="color:var(--cfn-danger);border-color:var(--cfn-danger)">Reset All Settings</button>
+          ${
+            state.confirmingReset
+              ? `<div id="set-reset-confirm-box" class="cfn-toolbar" style="padding:8px 10px;border:1px solid var(--cfn-danger);border-radius:8px;background:var(--cfn-danger-soft)">
+                  <span style="font-size:12px;color:var(--cfn-danger);font-weight:600">Reset all settings, bookmarks &amp; handle?</span>
+                  <button class="cfn-btn cfn-btn-sm" id="set-confirm-reset" type="button" style="background:var(--cfn-danger);border-color:var(--cfn-danger);color:#fff">Confirm Reset</button>
+                  <button class="cfn-btn cfn-btn-sm cfn-btn-ghost" id="set-cancel-reset" type="button">Cancel</button>
+                </div>`
+              : `<button class="cfn-btn" id="set-reset-all" type="button" style="color:var(--cfn-danger);border-color:var(--cfn-danger)">Reset All Settings</button>`
+          }
           <button class="cfn-btn cfn-btn-primary" type="submit">Save Settings</button>
         </div>
       </form>
@@ -1183,9 +1313,31 @@ function renderSettings() {
     if (!file) return;
     try {
       const rawText = await file.text();
+      const validated = parseAndValidateBackup(rawText);
+      const handleLabel = validated.settings.handle || "No handle";
+      state.pendingImport = {
+        fileName: file.name,
+        rawText,
+        summary: `${handleLabel} · ${validated.bookmarksCount} bookmarks · ${validated.validNotesCount} notes`,
+      };
+      state.confirmingReset = false;
+      state.settingsMessage = "Confirm backup restore below";
+    } catch (err) {
+      state.pendingImport = null;
+      state.settingsMessage = err.message || "Invalid backup file";
+    }
+    e.target.value = "";
+    renderSettings();
+  });
+
+  dom.main.querySelector("#set-confirm-import")?.addEventListener("click", async () => {
+    if (!state.pendingImport) return;
+    const rawText = state.pendingImport.rawText;
+    try {
       const res = await sendBg("CFN_IMPORT_BACKUP", { payload: rawText, mode: "replace" }).catch(
         () => importExtensionBackup(rawText, undefined, { mode: "replace" })
       );
+      state.pendingImport = null;
       state.settings = res.settings;
       await themeController.setThemeMode(res.settings.themeMode);
       state.settingsMessage = `Restored settings + ${res.importedNotesCount} notes`;
@@ -1194,8 +1346,15 @@ function renderSettings() {
         await loadProfile(false);
       }
     } catch (err) {
+      state.pendingImport = null;
       state.settingsMessage = err.message || "Invalid backup file";
     }
+    renderSettings();
+  });
+
+  dom.main.querySelector("#set-cancel-import")?.addEventListener("click", () => {
+    state.pendingImport = null;
+    state.settingsMessage = "Backup restore cancelled";
     renderSettings();
   });
 
@@ -1207,11 +1366,35 @@ function renderSettings() {
     renderSettings();
   });
 
-  dom.main.querySelector("#set-reset-all")?.addEventListener("click", async () => {
+  dom.main.querySelector("#set-reset-all")?.addEventListener("click", () => {
+    state.confirmingReset = true;
+    state.pendingImport = null;
+    renderSettings();
+  });
+
+  dom.main.querySelector("#set-cancel-reset")?.addEventListener("click", () => {
+    state.confirmingReset = false;
+    state.settingsMessage = "Reset cancelled";
+    renderSettings();
+  });
+
+  dom.main.querySelector("#set-confirm-reset")?.addEventListener("click", async () => {
+    state.confirmingReset = false;
     state.settings = await resetSettings();
+    await themeController.setThemeMode(state.settings.themeMode);
+    sendBg("CFN_SYNC_REMINDERS", { fireDue: false }).catch(() => {});
+    state.bundle = null;
     state.analysis = null;
     state.streak = null;
     state.comparison = null;
+    state.recommendations = [];
+    state.recommendationsLoaded = false;
+    state.recommendationsError = "";
+    state.mashupResult = null;
+    state.compareHandle = "";
+    state.error = "";
+    state.compareError = "";
+    state.cacheSummary = null;
     state.settingsMessage = "Settings reset to defaults";
     syncHeaderControls();
     renderSettings();
@@ -1262,8 +1445,18 @@ function renderSettings() {
     state.settingsMessage = "Settings saved";
     syncHeaderControls();
 
-    if (handleChanged && nextHandle) {
-      await loadProfile(false);
+    if (handleChanged) {
+      state.bundle = null;
+      state.analysis = null;
+      state.streak = null;
+      state.comparison = null;
+      state.recommendations = [];
+      state.recommendationsLoaded = false;
+      state.recommendationsError = "";
+      state.error = "";
+      if (nextHandle) {
+        await loadProfile(false);
+      }
     } else if (state.bundle) {
       state.streak = analyzeStreak(state.bundle.submissions, {
         dailyGoal: state.settings.dailyGoal,
@@ -1306,31 +1499,63 @@ async function loadProfile(forceRefresh = false) {
     renderActiveTab();
     return;
   }
+  if (
+    !forceRefresh &&
+    state.activeProfileLoad &&
+    state.activeProfileHandle.toLowerCase() === handle.toLowerCase()
+  ) {
+    return state.activeProfileLoad;
+  }
+
+  const reqSeq = (state.profileReqSeq += 1);
+  state.activeProfileHandle = handle;
   state.loading = true;
   state.error = "";
+  state.recommendationsLoaded = false;
+  state.recommendationsError = "";
   renderActiveTab();
 
-  try {
-    const bundle = await sendBg("CFN_GET_PROFILE_BUNDLE", { handle, forceRefresh });
-    state.bundle = bundle;
-    state.analysis = analyzeProfile(bundle);
-    state.streak = analyzeStreak(bundle.submissions, { dailyGoal: state.settings.dailyGoal });
-    state.loading = false;
-    renderActiveTab();
+  const run = (async () => {
+    try {
+      const bundle = await sendBg("CFN_GET_PROFILE_BUNDLE", { handle, forceRefresh });
+      if (reqSeq !== state.profileReqSeq) return;
+      state.bundle = bundle;
+      state.analysis = analyzeProfile(bundle);
+      state.streak = analyzeStreak(bundle.submissions, { dailyGoal: state.settings.dailyGoal });
+      state.loading = false;
+      renderActiveTab();
 
-    const ps = await sendBg("CFN_GET_PROBLEMSET", { forceRefresh: false });
-    state.problemset = ps.data;
-    state.recommendations = recommendProblems({
-      problemset: state.problemset,
-      analytics: state.analysis,
-      limit: 12,
-    });
-    if (state.tab === "warroom") renderWarroom();
-  } catch (err) {
-    state.loading = false;
-    state.error = err.message || "Failed to load Codeforces profile.";
-    renderActiveTab();
-  }
+      try {
+        const ps = await sendBg("CFN_GET_PROBLEMSET", { forceRefresh: false });
+        if (reqSeq !== state.profileReqSeq) return;
+        state.problemset = ps.data;
+        state.recommendations = recommendProblems({
+          problemset: state.problemset,
+          analytics: state.analysis,
+          limit: 12,
+        });
+        state.recommendationsLoaded = true;
+        if (state.tab === "warroom") renderWarroom();
+      } catch (recErr) {
+        if (reqSeq !== state.profileReqSeq) return;
+        state.recommendationsLoaded = true;
+        state.recommendationsError = recErr?.message || "Could not load recommendations.";
+        if (state.tab === "warroom") renderWarroom();
+      }
+    } catch (err) {
+      if (reqSeq !== state.profileReqSeq) return;
+      state.loading = false;
+      state.error = err.message || "Failed to load Codeforces profile.";
+      renderActiveTab();
+    } finally {
+      if (state.activeProfileLoad === run) {
+        state.activeProfileLoad = null;
+      }
+    }
+  })();
+
+  state.activeProfileLoad = run;
+  return run;
 }
 
 function parseInitialTabFromHash() {
@@ -1353,6 +1578,8 @@ async function init() {
       state.tab = btn.dataset.dashTab;
       window.location.hash = state.tab;
       state.settingsMessage = "";
+      state.confirmingReset = false;
+      state.pendingImport = null;
       renderActiveTab();
     });
   }
@@ -1380,8 +1607,16 @@ async function init() {
       state.settings = next;
       syncHeaderControls();
       if (next.handle && next.handle.toLowerCase() !== prevHandle.toLowerCase()) {
+        state.bundle = null;
+        state.analysis = null;
+        state.streak = null;
+        state.comparison = null;
+        state.recommendations = [];
+        state.recommendationsLoaded = false;
+        state.recommendationsError = "";
+        state.error = "";
         loadProfile(false);
-      } else if (state.tab === "settings") {
+      } else if (state.tab === "settings" && !state.confirmingReset && !state.pendingImport) {
         renderSettings();
       }
     });

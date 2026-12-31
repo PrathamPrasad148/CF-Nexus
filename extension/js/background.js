@@ -18,6 +18,7 @@ import {
 
 const client = createCodeforcesClient();
 const DASHBOARD_PATH = "dashboard.html";
+let reminderSyncChain = Promise.resolve();
 
 async function openOrFocusDashboard(hash = "") {
   const baseUrl = chrome.runtime.getURL(DASHBOARD_PATH);
@@ -40,7 +41,13 @@ async function openOrFocusDashboard(hash = "") {
   await chrome.tabs.create({ url: fullUrl });
 }
 
-async function syncContestReminders({ fireDue = true } = {}) {
+function syncContestReminders(options = {}) {
+  const run = reminderSyncChain.then(() => runSyncContestReminders(options));
+  reminderSyncChain = run.catch(() => {});
+  return run;
+}
+
+async function runSyncContestReminders({ fireDue = true } = {}) {
   if (!chrome.alarms) return { scheduled: false, firedCount: 0 };
 
   const settings = await loadSettings();

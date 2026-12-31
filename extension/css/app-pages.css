@@ -71,8 +71,10 @@ a:hover {
 /* Dashboard Page Shell */
 .cfn-shell {
   max-width: 1280px;
+  width: 100%;
   margin: 0 auto;
   padding: 20px 24px 48px;
+  min-width: 0;
 }
 
 .cfn-topbar {
@@ -105,6 +107,26 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .cfn-shell {
+    padding: 12px 10px 32px;
+  }
+  .cfn-topbar {
+    padding: 10px 12px;
+  }
+  .cfn-card {
+    padding: 12px;
+  }
+  .cfn-seg-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .cfn-kpi-grid {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
 }
 
 .cfn-label {

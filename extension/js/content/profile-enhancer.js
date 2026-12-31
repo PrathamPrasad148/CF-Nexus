@@ -627,7 +627,19 @@ export async function mountProfileEnhancer({ handle, settings }) {
           analytics: state.analysis,
           limit: 10,
         });
+        const cmpEl = container.querySelector("#cfn-prof-compare-input");
+        const hadFocus = cmpEl && document.activeElement === cmpEl;
+        const selStart = hadFocus ? cmpEl.selectionStart : null;
+        const selEnd = hadFocus ? cmpEl.selectionEnd : null;
+        if (cmpEl) state.compareHandle = cmpEl.value;
         render();
+        if (hadFocus) {
+          const restored = container.querySelector("#cfn-prof-compare-input");
+          restored?.focus();
+          if (selStart !== null && selEnd !== null) {
+            restored?.setSelectionRange?.(selStart, selEnd);
+          }
+        }
       } catch {
         // Non-fatal: keep profile stats & charts computed from user.status intact.
       }

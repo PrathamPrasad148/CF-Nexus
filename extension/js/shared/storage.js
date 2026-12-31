@@ -77,6 +77,39 @@ export function getDefaultStorage() {
   };
 }
 
+function sanitizeBookmarkEntry(rawKey, rawEntry) {
+  if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) return null;
+  const key = typeof rawEntry.key === "string" && rawEntry.key.trim() ? rawEntry.key.trim() : String(rawKey || "").trim();
+  if (!key) return null;
+
+  const contestNum = Number(rawEntry.contestId);
+  const contestId = Number.isInteger(contestNum) && contestNum > 0 ? contestNum : null;
+  const rawIndex = typeof rawEntry.index === "string" ? rawEntry.index.trim() : "";
+  const index = rawIndex && /^[a-zA-Z0-9_-]{1,12}$/.test(rawIndex) ? rawIndex : "";
+  if (!contestId || !index) return null;
+
+  const ratingNum = Number(rawEntry.rating);
+  const rating = Number.isInteger(ratingNum) && ratingNum > 0 ? ratingNum : null;
+
+  const tags = Array.isArray(rawEntry.tags)
+    ? Array.from(new Set(rawEntry.tags.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean))).slice(0, 20)
+    : [];
+  const lists = Array.isArray(rawEntry.lists)
+    ? Array.from(new Set(rawEntry.lists.map((l) => (typeof l === "string" ? l.trim() : "")).filter(Boolean))).slice(0, 20)
+    : [];
+
+  return {
+    key: `${contestId}-${index}`,
+    contestId,
+    index,
+    name: typeof rawEntry.name === "string" ? rawEntry.name.trim() || `${contestId}${index}` : `${contestId}${index}`,
+    rating,
+    tags,
+    lists: lists.length > 0 ? lists : ["To Upsolve"],
+    savedAt: typeof rawEntry.savedAt === "number" && Number.isFinite(rawEntry.savedAt) ? rawEntry.savedAt : Date.now(),
+  };
+}
+
 export function sanitizeSettings(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const goal = Number.parseInt(src.dailyGoal, 10);
@@ -118,7 +151,15 @@ export function sanitizeSettings(raw) {
       ).slice(0, 50)
     : [];
 
-  const bookmarks = src.bookmarks && typeof src.bookmarks === "object" ? { ...src.bookmarks } : {};
+  const bookmarks = {};
+  if (src.bookmarks && typeof src.bookmarks === "object" && !Array.isArray(src.bookmarks)) {
+    for (const [rawKey, rawEntry] of Object.entries(src.bookmarks)) {
+      const cleanEntry = sanitizeBookmarkEntry(rawKey, rawEntry);
+      if (cleanEntry) {
+        bookmarks[cleanEntry.key] = cleanEntry;
+      }
+    }
+  }
   const upsolveIgnored = {};
   if (src.upsolveIgnored && typeof src.upsolveIgnored === "object") {
     for (const [k, v] of Object.entries(src.upsolveIgnored)) {
@@ -401,15 +442,7 @@ export async function exportExtensionBackup(storage = getDefaultStorage(), now =
   };
 }
 
-/**
- * Import a JSON backup (or settings payload), validating and sanitizing fields and
- * restoring per-problem notes cleanly while leaving cache keys intact.
- */
-export async function importExtensionBackup(
-  rawInput,
-  storage = getDefaultStorage(),
-  { mode = "replace" } = {}
-) {
+export function parseAndValidateBackup(rawInput) {
   let payload = rawInput;
   if (typeof payload === "string") {
     try {
@@ -421,20 +454,47 @@ export async function importExtensionBackup(
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("Backup file must contain a JSON object.");
   }
-
-  const hasEnvelope = "settings" in payload || "notes" in payload || payload.app === "CF-NEXUS";
-  if (hasEnvelope && payload.app && payload.app !== "CF-NEXUS") {
-    throw new Error(`Unsupported backup app "${payload.app}".`);
+  if (payload.app !== "CF-NEXUS") {
+    throw new Error("Invalid backup file: expected a CF-NEXUS backup JSON.");
+  }
+  if (!payload.settings || typeof payload.settings !== "object" || Array.isArray(payload.settings)) {
+    throw new Error("Backup settings field is missing or malformed.");
   }
 
-  const rawSettings = hasEnvelope ? payload.settings : payload;
-  if (rawSettings !== undefined && (typeof rawSettings !== "object" || rawSettings === null || Array.isArray(rawSettings))) {
-    throw new Error("Backup settings field is malformed.");
+  const sanitizedPreview = sanitizeSettings(payload.settings);
+  const rawNotes =
+    payload.notes && typeof payload.notes === "object" && !Array.isArray(payload.notes)
+      ? payload.notes
+      : {};
+
+  let validNotesCount = 0;
+  for (const [k, v] of Object.entries(rawNotes)) {
+    if (String(k || "").trim() && typeof v === "string" && v.trim()) {
+      validNotesCount += 1;
+    }
   }
 
-  const rawNotes = payload.notes && typeof payload.notes === "object" && !Array.isArray(payload.notes)
-    ? payload.notes
-    : {};
+  return {
+    payload,
+    settings: sanitizedPreview,
+    rawNotes,
+    validNotesCount,
+    bookmarksCount: Object.keys(sanitizedPreview.bookmarks || {}).length,
+  };
+}
+
+/**
+ * Import a JSON backup, strictly requiring app === "CF-NEXUS", validating and
+ * sanitizing fields, and restoring per-problem notes cleanly while leaving cache keys intact.
+ */
+export async function importExtensionBackup(
+  rawInput,
+  storage = getDefaultStorage(),
+  { mode = "replace" } = {}
+) {
+  const validated = parseAndValidateBackup(rawInput);
+  const rawSettings = validated.payload.settings;
+  const rawNotes = validated.rawNotes;
 
   const run = settingsWriteChain.then(async () => {
     const all = await storage.get(null);
