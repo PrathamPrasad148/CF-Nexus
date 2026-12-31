@@ -294,6 +294,7 @@ export async function mountProfileEnhancer({ handle, settings }) {
               <div class="cfn-title">Weak-Tag Recommendations (${recMin}–${recMax})</div>
               <div class="cfn-subtitle">Unsolved problems matched to weak categories</div>
             </div>
+            <button class="cfn-btn cfn-btn-sm" id="cfn-prof-open-upsolve" type="button">Upsolve Queue ↗</button>
           </div>
           <div style="overflow-x:auto">${recsHtml}</div>
         </div>
@@ -527,6 +528,9 @@ export async function mountProfileEnhancer({ handle, settings }) {
       container.querySelector("#cfn-prof-toggle-tags")?.addEventListener("click", () => {
         state.showAllTags = !state.showAllTags;
         render();
+      });
+      container.querySelector("#cfn-prof-open-upsolve")?.addEventListener("click", () => {
+        sendBackground("CFN_OPEN_DASHBOARD", { hash: "practice" }).catch(() => {});
       });
       container.querySelector("#cfn-prof-compare-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();

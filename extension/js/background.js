@@ -1,5 +1,20 @@
 import { createCodeforcesClient } from "./shared/api.js";
-import { clearAllCache, getCacheSummary } from "./shared/storage.js";
+import {
+  REMINDER_NEXT_ALARM,
+  REMINDER_POLL_ALARM,
+  getNextReminderTriggerMs,
+  selectDueContestReminders,
+} from "./shared/reminders.js";
+import {
+  SETTINGS_KEY,
+  clearAllCache,
+  exportExtensionBackup,
+  getCacheSummary,
+  importExtensionBackup,
+  loadNotifiedContests,
+  loadSettings,
+  markContestNotified,
+} from "./shared/storage.js";
 
 const client = createCodeforcesClient();
 const DASHBOARD_PATH = "dashboard.html";
@@ -23,6 +38,66 @@ async function openOrFocusDashboard(hash = "") {
   }
 
   await chrome.tabs.create({ url: fullUrl });
+}
+
+async function syncContestReminders({ fireDue = true } = {}) {
+  if (!chrome.alarms) return { scheduled: false, firedCount: 0 };
+
+  const settings = await loadSettings();
+  if (!settings.contestRemindersEnabled) {
+    await chrome.alarms.clear(REMINDER_POLL_ALARM);
+    await chrome.alarms.clear(REMINDER_NEXT_ALARM);
+    return { scheduled: false, firedCount: 0 };
+  }
+
+  await chrome.alarms.create(REMINDER_POLL_ALARM, { periodInMinutes: 5 });
+
+  let contests = [];
+  try {
+    const res = await client.getContestList({ gym: false });
+    contests = res.data || [];
+  } catch {
+    return { scheduled: true, firedCount: 0 };
+  }
+
+  const nowMs = Date.now();
+  const notifiedIds = await loadNotifiedContests(undefined, nowMs);
+  let firedCount = 0;
+
+  if (fireDue && chrome.notifications) {
+    const due = selectDueContestReminders(contests, {
+      leadMinutes: settings.contestReminderMinutes,
+      nowMs,
+      notifiedIds,
+    });
+    for (const c of due) {
+      try {
+        await chrome.notifications.create(`cfn-contest-${c.id}`, {
+          type: "basic",
+          iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
+          title: `CF Nexus · ${c.name}`,
+          message: `Starts in ${c.leadText}. Click to open contest page.`,
+          priority: 2,
+        });
+        await markContestNotified(c.id, undefined, nowMs);
+        notifiedIds[String(c.id)] = nowMs;
+        firedCount += 1;
+      } catch {
+        // Ignore notification errors cleanly.
+      }
+    }
+  }
+
+  const nextAt = getNextReminderTriggerMs(contests, {
+    leadMinutes: settings.contestReminderMinutes,
+    nowMs,
+    notifiedIds,
+  });
+  await chrome.alarms.clear(REMINDER_NEXT_ALARM);
+  if (typeof nextAt === "number") {
+    await chrome.alarms.create(REMINDER_NEXT_ALARM, { when: nextAt });
+  }
+  return { scheduled: true, firedCount, nextAt };
 }
 
 function serializeError(err) {
@@ -64,6 +139,32 @@ async function handleMessage(msg) {
       const removed = await clearAllCache();
       return { ok: true, result: { removed } };
     }
+    case "CFN_EXPORT_BACKUP": {
+      const backup = await exportExtensionBackup();
+      return { ok: true, result: backup };
+    }
+    case "CFN_IMPORT_BACKUP": {
+      const result = await importExtensionBackup(msg.payload, undefined, { mode: msg.mode || "replace" });
+      await syncContestReminders({ fireDue: false });
+      return { ok: true, result };
+    }
+    case "CFN_SYNC_REMINDERS": {
+      const res = await syncContestReminders({ fireDue: Boolean(msg.fireDue) });
+      return { ok: true, result: res };
+    }
+    case "CFN_SEND_TEST_REMINDER": {
+      if (!chrome.notifications) {
+        throw new Error("Chrome notifications API is unavailable.");
+      }
+      await chrome.notifications.create(`cfn-test-${Date.now()}`, {
+        type: "basic",
+        iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
+        title: "CF Nexus · Contest Reminders Active",
+        message: "You will receive browser alerts before Codeforces rounds start.",
+        priority: 1,
+      });
+      return { ok: true };
+    }
     case "CFN_OPEN_DASHBOARD": {
       await openOrFocusDashboard(msg.hash || "");
       return { ok: true };
@@ -79,3 +180,41 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     .catch((err) => sendResponse({ ok: false, error: serializeError(err) }));
   return true;
 });
+
+if (chrome.alarms?.onAlarm) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === REMINDER_POLL_ALARM || alarm.name === REMINDER_NEXT_ALARM) {
+      syncContestReminders({ fireDue: true }).catch(() => {});
+    }
+  });
+}
+
+if (chrome.notifications?.onClicked) {
+  chrome.notifications.onClicked.addListener((notifId) => {
+    chrome.notifications.clear(notifId);
+    const m = String(notifId || "").match(/^cfn-contest-(\d+)$/);
+    if (m) {
+      chrome.tabs.create({ url: `https://codeforces.com/contest/${m[1]}` });
+    } else if (String(notifId || "").startsWith("cfn-test-")) {
+      openOrFocusDashboard("calendar").catch(() => {});
+    }
+  });
+}
+
+if (chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "local" && changes[SETTINGS_KEY]) {
+      syncContestReminders({ fireDue: false }).catch(() => {});
+    }
+  });
+}
+
+chrome.runtime.onInstalled?.addListener(() => {
+  syncContestReminders({ fireDue: false }).catch(() => {});
+});
+
+chrome.runtime.onStartup?.addListener(() => {
+  syncContestReminders({ fireDue: true }).catch(() => {});
+});
+
+syncContestReminders({ fireDue: false }).catch(() => {});

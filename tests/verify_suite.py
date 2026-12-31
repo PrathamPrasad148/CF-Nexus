@@ -518,7 +518,7 @@ def start_fixture_server(ext_dir: pathlib.Path, port_holder: dict, storage_holde
             kind = "home"
             if self.path.startswith("/profile/"):
                 kind = "profile"
-            elif self.path.startswith("/problemset/problem/"):
+            elif self.path.startswith("/problemset/problem/") or "/problem/" in self.path:
                 kind = "problem"
             elif self.path.startswith("/problemset/status"):
                 kind = "submissions"
@@ -595,6 +595,13 @@ async def main():
                 lambda: sw.eval_js("typeof chrome !== 'undefined' && Boolean(chrome?.tabs)"),
                 desc="SW chrome.tabs ready",
             )
+            await wait_until(
+                lambda: sw.eval_js(
+                    "chrome.alarms.getAll().then((list) => Array.isArray(list) && list.some((a) => a.name === 'cfn-contest-reminder-poll'))"
+                ),
+                timeout=10.0,
+                desc="Reminder poll alarm registered",
+            )
             await sw.eval_js(f"chrome.tabs.create({{ url: 'chrome-extension://{ext_id}/popup.html' }})")
             await sw.eval_js(f"chrome.tabs.create({{ url: 'chrome-extension://{ext_id}/dashboard.html#settings' }})")
 
@@ -655,9 +662,44 @@ async def main():
             await asyncio.sleep(0.4)
             # Switch back to Dark mode via Settings & also verify Dashboard CALENDAR tab
             await dash.eval_js("document.querySelector('[data-set-theme=\"dark\"]').click()")
-            await asyncio.sleep(0.3)
+            await wait_until(
+                lambda: dash.eval_js(
+                    "Boolean(document.querySelector('[data-set-theme=\"dark\"].is-active')) && document.getElementById('set-cache-summary')?.textContent?.includes('cached entries')"
+                ),
+                timeout=10.0,
+                desc="Settings Dark Mode button active & cache summary loaded",
+            )
             shot_set = await dash.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "verify_settings_dark.png").write_bytes(base64.b64decode(shot_set["data"]))
+            # Verify Backup & Restore round-trip + Contest Reminders controls in Settings
+            backup_check = await dash.eval_js(
+                """
+                (async () => {
+                  const hasExport = Boolean(document.getElementById('set-export-backup'));
+                  const hasImport = Boolean(document.getElementById('set-import-btn'));
+                  const hasRem = Boolean(document.getElementById('set-reminder-enabled'));
+                  const exp = await chrome.runtime.sendMessage({ type: 'CFN_EXPORT_BACKUP' });
+                  if (!exp?.ok || exp.result?.app !== 'CF-NEXUS') return { ok: false, exp };
+                  const imp = await chrome.runtime.sendMessage({ type: 'CFN_IMPORT_BACKUP', payload: JSON.stringify(exp.result) });
+                  return { hasExport, hasImport, hasRem, ok: Boolean(imp?.ok), handle: imp?.result?.settings?.handle };
+                })()
+                """
+            )
+            assert backup_check["hasExport"] and backup_check["hasImport"] and backup_check["hasRem"] and backup_check["ok"], backup_check
+
+            await dash.eval_js("document.querySelector('[data-dash-tab=\"practice\"]').click()")
+            await wait_until(
+                lambda: dash.eval_js("Boolean(document.getElementById('cfn-up-search'))"),
+                timeout=35.0,
+                desc="Dashboard PRACTICE Upsolve Queue",
+            )
+            await dash.eval_js("document.querySelector('[data-practice-sub=\"ladders\"]').click()")
+            await wait_until(lambda: dash.eval_js("Boolean(document.getElementById('cfn-lad-topic'))"), desc="Practice Topic Ladders")
+            await dash.eval_js("document.querySelector('[data-practice-sub=\"mashup\"]').click()")
+            await wait_until(lambda: dash.eval_js("Boolean(document.getElementById('cfn-mashup-form'))"), desc="Practice Mashup Generator")
+            shot_prac = await dash.call("Page.captureScreenshot", {"format": "png"})
+            (ARTIFACT_DIR / "verify_practice_dark.png").write_bytes(base64.b64decode(shot_prac["data"]))
+
             await dash.eval_js("document.querySelector('[data-dash-tab=\"calendar\"]').click()")
             await wait_until(
                 lambda: dash.eval_js("document.querySelectorAll('#dash-calendar-mount .cfn-cal-cell').length === 42"),
@@ -666,7 +708,7 @@ async def main():
             )
             shot_dcal = await dash.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "verify_dashboard_calendar_dark.png").write_bytes(base64.b64decode(shot_dcal["data"]))
-            print("3. Settings page & Dashboard CALENDAR tab verified (trackedFriends=tourist, dailyGoal=3, Dark theme).")
+            print("3. Settings (Backup + Reminders), PRACTICE (Upsolve/Ladders/Mashup), & CALENDAR tabs verified.")
 
     finally:
         await asyncio.sleep(0.8)
@@ -796,7 +838,7 @@ async def main():
                   window.chrome = {
                     runtime: {
                       getURL: (p) => '/ext/' + p,
-                      getManifest: () => ({ version: '1.0.0' }),
+                      getManifest: () => ({ version: '1.1.0' }),
                       async sendMessage(msg) {
                         if (msg.type === 'CFN_GET_USER_INFO') {
                           const h = String(msg.handle || '').toLowerCase();
@@ -855,7 +897,20 @@ async def main():
                           return { ok: true, result: { data: store['cfn_cache_problemset'].data, fromCache: true } };
                         }
                         if (msg.type === 'CFN_GET_CONTEST_LIST') {
-                          return { ok: true, result: { data: store['cfn_cache_contest_list_main'].data, fromCache: true } };
+                          const base = store['cfn_cache_contest_list_main'].data || [];
+                          if (window.location.pathname.includes('/contest/2099')) {
+                            return {
+                              ok: true,
+                              result: {
+                                data: [
+                                  { id: 2099, name: 'Live Test Round 2099', phase: 'CODING', type: 'CF', durationSeconds: 7200, startTimeSeconds: Math.floor(Date.now() / 1000) - 300 },
+                                  ...base,
+                                ],
+                                fromCache: true,
+                              },
+                            };
+                          }
+                          return { ok: true, result: { data: base, fromCache: true } };
                         }
                         return { ok: true };
                       },
@@ -1479,6 +1534,24 @@ async def main():
             shot_prob = await fp.call("Page.captureScreenshot", {"format": "png"})
             (ARTIFACT_DIR / "suite_problem_dark.png").write_bytes(base64.b64decode(shot_prob["data"]))
             print(f"5d. Problem Page & Math Formulas/Diagrams verified in Dark & Light modes (width=760, timer={timer_val}, wb_corner={wb_corner}, photo={ob_corner}).")
+
+            # Live-Contest Safety Guard on active contest #2099
+            await load_fixture_page(fp, "/contest/2099/problem/A")
+            await wait_until(
+                lambda: fp.eval_js("document.getElementById('cfn-problem-bar')?.textContent?.includes('Live Round Guard')"),
+                desc="Live-Contest Safety Guard on contest 2099",
+            )
+            live_guard = await fp.eval_js(
+                """
+                ({
+                  tagBtnGone: !document.getElementById('cfn-prob-toggle-tags'),
+                  relatedBtnGone: !document.getElementById('cfn-prob-related-btn'),
+                  sidebarTagBlur: getComputedStyle(document.querySelector('#sidebar .tag-box')).filter,
+                })
+                """
+            )
+            assert live_guard["tagBtnGone"] and live_guard["relatedBtnGone"] and "blur" in live_guard["sidebarTagBlur"], live_guard
+            print("5d-guard. Live-Contest Safety Guard verified (tags blurred, related & tag toggle hidden).")
 
             # Page 5: Contests Page
             await load_fixture_page(fp, "/contests")

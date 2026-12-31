@@ -2,6 +2,7 @@ export const SETTINGS_KEY = "cfn_settings";
 export const CACHE_PREFIX = "cfn_cache_";
 export const NOTES_PREFIX = "cfn_note_";
 export const THEME_MIRROR_KEY = "cfn_theme_mirror_v1";
+export const NOTIFIED_CONTESTS_KEY = "cfn_notified_contests_v1";
 
 export const TTL_USER_INFO_MS = 15 * 60 * 1000;
 export const TTL_USER_RATING_MS = 30 * 60 * 1000;
@@ -17,6 +18,7 @@ export const DEFAULT_ENHANCEMENTS = Object.freeze({
   problemsetEnhancements: true,
   problemPageEnhancements: true,
   contestEnhancements: true,
+  liveContestGuard: true,
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -26,6 +28,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   accentColor: "emerald", // "emerald" | "teal" | "cyan" | "amber"
   dailyGoal: 2,
   heatmapMetric: "unique", // "unique" | "accepted"
+  contestRemindersEnabled: true,
+  contestReminderMinutes: 30,
   floatingPanelCollapsed: true,
   floatingPanelPosition: { corner: "bottom-right", x: null, y: null },
   problemWidth: "920", // "760" | "920" | "full"
@@ -33,6 +37,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showProblemTags: true,
   trackedFriends: [],
   bookmarks: {}, // { [problemKey]: { key, contestId, index, name, rating, tags, lists: string[], savedAt } }
+  upsolveIgnored: {}, // { [problemKey]: true }
   problemLists: ["To Upsolve", "Must Revisit"],
   enhancements: DEFAULT_ENHANCEMENTS,
 });
@@ -114,9 +119,22 @@ export function sanitizeSettings(raw) {
     : [];
 
   const bookmarks = src.bookmarks && typeof src.bookmarks === "object" ? { ...src.bookmarks } : {};
+  const upsolveIgnored = {};
+  if (src.upsolveIgnored && typeof src.upsolveIgnored === "object") {
+    for (const [k, v] of Object.entries(src.upsolveIgnored)) {
+      if (v && typeof k === "string" && k.trim()) {
+        upsolveIgnored[k.trim()] = true;
+      }
+    }
+  }
   const problemLists = Array.isArray(src.problemLists) && src.problemLists.length > 0
     ? Array.from(new Set(src.problemLists.map((x) => String(x).trim()).filter(Boolean))).slice(0, 20)
     : [...DEFAULT_SETTINGS.problemLists];
+
+  const reminderMinutesRaw = Number.parseInt(src.contestReminderMinutes, 10);
+  const validReminderMinutes = [5, 10, 15, 30, 60, 120].includes(reminderMinutesRaw)
+    ? reminderMinutesRaw
+    : DEFAULT_SETTINGS.contestReminderMinutes;
 
   return {
     handle: typeof src.handle === "string" ? src.handle.trim() : "",
@@ -125,6 +143,11 @@ export function sanitizeSettings(raw) {
     accentColor: validAccent,
     dailyGoal: Number.isFinite(goal) && goal >= 1 && goal <= 50 ? goal : DEFAULT_SETTINGS.dailyGoal,
     heatmapMetric: src.heatmapMetric === "accepted" ? "accepted" : "unique",
+    contestRemindersEnabled:
+      typeof src.contestRemindersEnabled === "boolean"
+        ? src.contestRemindersEnabled
+        : DEFAULT_SETTINGS.contestRemindersEnabled,
+    contestReminderMinutes: validReminderMinutes,
     floatingPanelCollapsed:
       typeof src.floatingPanelCollapsed === "boolean"
         ? src.floatingPanelCollapsed
@@ -142,6 +165,7 @@ export function sanitizeSettings(raw) {
         : DEFAULT_SETTINGS.showProblemTags,
     trackedFriends,
     bookmarks,
+    upsolveIgnored,
     problemLists,
     enhancements,
   };
@@ -352,4 +376,128 @@ export async function getCacheSummary(storage = getDefaultStorage()) {
     newestSavedAt,
     approximateBytes,
   };
+}
+
+/**
+ * Export user settings, bookmarks, lists, upsolve dismissals, and all local problem notes
+ * (excluding transient API caches) into a portable JSON backup object.
+ */
+export async function exportExtensionBackup(storage = getDefaultStorage(), now = new Date()) {
+  const all = await storage.get(null);
+  const settings = sanitizeSettings(all[SETTINGS_KEY]);
+  const notes = {};
+  for (const [k, v] of Object.entries(all)) {
+    if (k.startsWith(NOTES_PREFIX) && typeof v === "string" && v.trim()) {
+      const problemKey = k.slice(NOTES_PREFIX.length);
+      if (problemKey) notes[problemKey] = v;
+    }
+  }
+  return {
+    app: "CF-NEXUS",
+    schemaVersion: 1,
+    exportedAt: now.toISOString(),
+    settings,
+    notes,
+  };
+}
+
+/**
+ * Import a JSON backup (or settings payload), validating and sanitizing fields and
+ * restoring per-problem notes cleanly while leaving cache keys intact.
+ */
+export async function importExtensionBackup(
+  rawInput,
+  storage = getDefaultStorage(),
+  { mode = "replace" } = {}
+) {
+  let payload = rawInput;
+  if (typeof payload === "string") {
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      throw new Error("Invalid JSON backup file.");
+    }
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Backup file must contain a JSON object.");
+  }
+
+  const hasEnvelope = "settings" in payload || "notes" in payload || payload.app === "CF-NEXUS";
+  if (hasEnvelope && payload.app && payload.app !== "CF-NEXUS") {
+    throw new Error(`Unsupported backup app "${payload.app}".`);
+  }
+
+  const rawSettings = hasEnvelope ? payload.settings : payload;
+  if (rawSettings !== undefined && (typeof rawSettings !== "object" || rawSettings === null || Array.isArray(rawSettings))) {
+    throw new Error("Backup settings field is malformed.");
+  }
+
+  const rawNotes = payload.notes && typeof payload.notes === "object" && !Array.isArray(payload.notes)
+    ? payload.notes
+    : {};
+
+  const run = settingsWriteChain.then(async () => {
+    const all = await storage.get(null);
+    const currentSettings = sanitizeSettings(all[SETTINGS_KEY]);
+
+    let nextRawSettings = rawSettings || {};
+    if (mode === "merge" && rawSettings) {
+      nextRawSettings = {
+        ...currentSettings,
+        ...rawSettings,
+        bookmarks: { ...currentSettings.bookmarks, ...(rawSettings.bookmarks || {}) },
+        upsolveIgnored: { ...currentSettings.upsolveIgnored, ...(rawSettings.upsolveIgnored || {}) },
+        problemLists: Array.from(new Set([...(currentSettings.problemLists || []), ...(rawSettings.problemLists || [])])),
+        enhancements: { ...currentSettings.enhancements, ...(rawSettings.enhancements || {}) },
+      };
+    }
+
+    const sanitized = sanitizeSettings(nextRawSettings);
+    const toSet = { [SETTINGS_KEY]: sanitized };
+    let importedNotesCount = 0;
+
+    const validNoteEntries = new Map();
+    for (const [problemKey, text] of Object.entries(rawNotes)) {
+      const cleanKey = String(problemKey || "").trim();
+      if (!cleanKey || typeof text !== "string" || !text.trim()) continue;
+      const fullKey = `${NOTES_PREFIX}${cleanKey}`;
+      validNoteEntries.set(fullKey, text);
+      toSet[fullKey] = text;
+      importedNotesCount += 1;
+    }
+
+    if (mode === "replace") {
+      const staleNoteKeys = Object.keys(all).filter(
+        (k) => k.startsWith(NOTES_PREFIX) && !validNoteEntries.has(k)
+      );
+      if (staleNoteKeys.length > 0) {
+        await storage.remove(staleNoteKeys);
+      }
+    }
+
+    await storage.set(toSet);
+    return { settings: sanitized, importedNotesCount };
+  });
+
+  settingsWriteChain = run.catch(() => {});
+  return run;
+}
+
+export async function loadNotifiedContests(storage = getDefaultStorage(), nowMs = Date.now()) {
+  const res = await storage.get([NOTIFIED_CONTESTS_KEY]);
+  const raw = res[NOTIFIED_CONTESTS_KEY];
+  if (!raw || typeof raw !== "object") return {};
+  const cutoff = nowMs - 14 * 24 * 60 * 60 * 1000;
+  const clean = {};
+  for (const [id, ts] of Object.entries(raw)) {
+    if (typeof ts === "number" && ts >= cutoff) clean[id] = ts;
+  }
+  return clean;
+}
+
+export async function markContestNotified(contestId, storage = getDefaultStorage(), nowMs = Date.now()) {
+  const clean = await loadNotifiedContests(storage, nowMs);
+  clean[String(contestId)] = nowMs;
+  await storage.set({ [NOTIFIED_CONTESTS_KEY]: clean });
+  return clean;
 }

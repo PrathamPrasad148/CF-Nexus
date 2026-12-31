@@ -2,6 +2,23 @@
 
 All notable changes to **CF Nexus** are documented in this file.
 
+## [1.1.0] - 2026-12-31
+
+Contest-day safety, contest reminders, portable backups, and post-contest practice suite.
+
+### Added
+- **Automatic Per-Contest Upsolve Queue (`analytics.js`, `dashboard.js`)**:
+  - Builds a post-contest queue from rounds you competed in (`user.rating` + `user.status` + `problemset.problems`), separating attempted-but-failed problems from unreached round problems, with filters, bookmarking, and dismissal/restore controls under Dashboard **PRACTICE**.
+- **Topic Ladders & Mashup / Virtual Generator (`practice.js`, `dashboard.js`)**:
+  - Curated topic progressions across dynamic `100`-point rating tiers (`800–1200`, `1200–1600`, `1600–2000`, `2000–2400`) tracking solved/attempted progress bars.
+  - Seeded random **Mashup Generator** filtered by count, rating range, tags, and solved exclusion with built-in virtual practice timer.
+- **Live-Contest Safety Guard (`analytics.js`, `problem-enhancer.js`, `problemset-enhancer.js`)**:
+  - Automatically detects active `"CODING"` rounds from `contest.list` and pauses tag spoilers, `Related` recommendations, and Problemset weak-tag recommendations during active rounds.
+- **Browser Contest Reminders (`manifest.json`, `reminders.js`, `background.js`, `dashboard.js`)**:
+  - Uses Chrome `alarms` and `notifications` permissions to schedule browser notifications ahead of upcoming Codeforces contests (`15m`, `30m`, `60m`, or `120m` configurable lead time), opens the round page on click, and includes a Settings test trigger.
+- **Backup & Restore (`storage.js`, `background.js`, `dashboard.js`)**:
+  - Exports and restores settings, bookmarks, personal problem lists, upsolve dismissals, and all `cfn_note_*` local problem notes as a clean portable JSON file without transient API cache bloat.
+
 ## [1.0.0] - 2026-12-28
 
 First complete public release of **CF Nexus** (`https://github.com/PrathamPrasad148/CF-Nexus`).

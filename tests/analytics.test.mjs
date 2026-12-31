@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   analyzeProfile,
   buildContinuousRatingBuckets,
+  buildUpsolveQueue,
   compareProfiles,
+  findActiveLiveContests,
   getProblemKey,
   getProblemUrl,
+  isContestLiveNow,
   recommendProblems,
 } from "../extension/js/shared/analytics.js";
 import { analyzeStreak } from "../extension/js/shared/streak.js";
@@ -209,4 +212,63 @@ test("excludes mastered high-conversion strongest tags from weakest tags", () =>
   assert.equal(res.tagStats.strongestTags[0].tag, "math");
   assert.ok(!res.tagStats.weakestTags.slice(0, 4).some((t) => t.tag === "math"));
   assert.equal(res.tagStats.weakestTags[0].tag, "dp");
+});
+
+test("detects active live contests cleanly by phase or running time window", () => {
+  const nowSec = 1_800_003_600;
+  const contests = [
+    { id: 10, name: "Running Explicit", phase: "CODING", startTimeSeconds: nowSec - 600, durationSeconds: 7200 },
+    { id: 11, name: "Running Clock", phase: "BEFORE", startTimeSeconds: nowSec - 100, durationSeconds: 7200 },
+    { id: 12, name: "Upcoming Future", phase: "BEFORE", startTimeSeconds: nowSec + 3600, durationSeconds: 7200 },
+    { id: 13, name: "Old Round", phase: "FINISHED", startTimeSeconds: nowSec - 20000, durationSeconds: 7200 },
+  ];
+
+  const active = findActiveLiveContests(contests, nowSec);
+  assert.deepEqual(active.map((c) => c.id), [10, 11]);
+  assert.equal(isContestLiveNow(contests, 10, nowSec).id, 10);
+  assert.equal(isContestLiveNow(contests, 12, nowSec), null);
+});
+
+test("builds per-contest upsolve queue prioritizing failed attempts over unreached problems", () => {
+  const ratingHistory = [
+    { contestId: 500, contestName: "CF Round 500", ratingUpdateTimeSeconds: 1735000000 },
+  ];
+  const problemset = [
+    { c: 500, i: "A", n: "Solved A", r: 800, tags: ["implementation"] },
+    { c: 500, i: "B", n: "Failed B", r: 1200, tags: ["greedy"] },
+    { c: 500, i: "C", n: "Unreached C", r: 1500, tags: ["dp"] },
+    { c: 500, i: "D", n: "Ignored D", r: 1900, tags: ["graphs"] },
+    { c: 501, i: "A", n: "Live Round Prob", r: 900, tags: ["math"] },
+  ];
+  const submissions = [
+    makeSub({ id: 1, verdict: "OK", contestId: 500, index: "A", rating: 800, tags: ["implementation"] }),
+    makeSub({ id: 2, verdict: "WRONG_ANSWER", contestId: 500, index: "B", rating: 1200, tags: ["greedy"] }),
+    makeSub({ id: 3, verdict: "TIME_LIMIT_EXCEEDED", contestId: 500, index: "B", rating: 1200, tags: ["greedy"] }),
+    makeSub({ id: 4, verdict: "OK", contestId: 501, index: "A", rating: 900, tags: ["math"] }),
+  ];
+  const contestList = [
+    { id: 500, name: "CF Round 500", phase: "FINISHED", startTimeSeconds: 1734990000 },
+    { id: 501, name: "Live Round 501", phase: "CODING", startTimeSeconds: 1735005000 },
+  ];
+
+  const queue = buildUpsolveQueue({
+    ratingHistory,
+    submissions,
+    problemset,
+    contestList,
+    ignoredMap: { "500-D": true },
+    nowSec: 1735006000,
+  });
+
+  assert.equal(queue.contests.length, 1);
+  assert.equal(queue.contests[0].contestId, 500);
+  assert.equal(queue.contests[0].solvedInRound, 1);
+  assert.equal(queue.summary.totalItems, 2);
+  assert.equal(queue.summary.attemptedFailedCount, 1);
+  assert.equal(queue.summary.unreachedCount, 1);
+  assert.equal(queue.items[0].key, "500-B");
+  assert.equal(queue.items[0].status, "attempted_failed");
+  assert.equal(queue.items[0].wrongAttempts, 2);
+  assert.equal(queue.items[1].key, "500-C");
+  assert.equal(queue.items[1].status, "unreached");
 });

@@ -8,6 +8,7 @@ const themeBtns = document.querySelectorAll("[data-theme-mode]");
 const sunMoonBtn = document.getElementById("popup-sunmoon");
 const profileCard = document.getElementById("popup-profile-card");
 const openAnalyticsBtn = document.getElementById("popup-open-analytics");
+const openPracticeBtn = document.getElementById("popup-open-practice");
 const openSettingsBtn = document.getElementById("popup-open-settings");
 
 function escapeHtml(str) {
@@ -126,6 +127,9 @@ async function init() {
 
   openAnalyticsBtn.addEventListener("click", () => {
     chrome.runtime.sendMessage({ type: "CFN_OPEN_DASHBOARD", hash: "warroom" });
+  });
+  openPracticeBtn?.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: "CFN_OPEN_DASHBOARD", hash: "practice" });
   });
   openSettingsBtn.addEventListener("click", () => {
     chrome.runtime.sendMessage({ type: "CFN_OPEN_DASHBOARD", hash: "settings" });

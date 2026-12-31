@@ -1,4 +1,4 @@
-import { analyzeProfile, recommendProblems } from "../shared/analytics.js";
+import { analyzeProfile, isContestLiveNow, recommendProblems } from "../shared/analytics.js";
 import { saveSettings } from "../shared/storage.js";
 import { detectLoggedInHandle, escapeHtml, safeCodeforcesUrl, sendBackground } from "./bridge.js";
 
@@ -35,6 +35,7 @@ export async function mountProblemsetEnhancer({ settings }) {
   let solvedSet = new Set();
   let attemptedSet = new Set();
   let recommendations = [];
+  let liveRoundActive = false;
   let drawerOpen = ""; // "" | "recommended" | "lists" | "distribution"
 
   const tbody = table.querySelector("tbody") || table;
@@ -195,6 +196,9 @@ export async function mountProblemsetEnhancer({ settings }) {
   function renderDrawer() {
     if (!drawerOpen) return "";
     if (drawerOpen === "recommended") {
+      if (liveRoundActive) {
+        return `<div class="cfn-empty" style="margin-top:12px">Live-Contest Guard is active: weak-tag recommendations are paused while a Codeforces round is running.</div>`;
+      }
       if (!activeHandle) {
         return `<div class="cfn-empty" style="margin-top:12px">Set your Codeforces handle in the floating NEXUS panel or Settings to generate weak-tag recommendations.</div>`;
       }
@@ -434,7 +438,16 @@ export async function mountProblemsetEnhancer({ settings }) {
   renderBar();
   applyFilterAndSort();
 
-  // Fetch user solved/attempted status & recommendations asynchronously without blocking table
+  // Fetch live contest guard status + user solved/attempted status asynchronously without blocking table
+  if (currentSettings.enhancements?.liveContestGuard !== false) {
+    try {
+      const contestRes = await sendBackground("CFN_GET_CONTEST_LIST", { gym: false });
+      liveRoundActive = Boolean(isContestLiveNow(contestRes.data || []));
+    } catch {
+      liveRoundActive = false;
+    }
+  }
+
   if (activeHandle) {
     try {
       const bundle = await sendBackground("CFN_GET_PROFILE_BUNDLE", { handle: activeHandle });
@@ -444,12 +457,14 @@ export async function mountProblemsetEnhancer({ settings }) {
       refreshRowMarkers();
       applyFilterAndSort();
 
-      const ps = await sendBackground("CFN_GET_PROBLEMSET");
-      recommendations = recommendProblems({
-        problemset: ps.data,
-        analytics: userAnalysis,
-        limit: 10,
-      });
+      if (!liveRoundActive) {
+        const ps = await sendBackground("CFN_GET_PROBLEMSET");
+        recommendations = recommendProblems({
+          problemset: ps.data,
+          analytics: userAnalysis,
+          limit: 10,
+        });
+      }
       if (drawerOpen) renderBar();
     } catch {
       // Problemset page enhancements remain usable even if API is unavailable.

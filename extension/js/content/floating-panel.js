@@ -252,8 +252,9 @@ export async function mountFloatingPanel({ themeController }) {
             <div class="cfn-segmented" role="group" aria-label="Theme mode">${modeButtons}</div>
           </div>
           ${profileBlock}
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
             <button class="cfn-btn cfn-btn-sm" id="cfn-float-analytics" type="button">Analytics</button>
+            <button class="cfn-btn cfn-btn-sm" id="cfn-float-practice" type="button">Practice</button>
             <button class="cfn-btn cfn-btn-sm" id="cfn-float-calendar" type="button">Calendar</button>
             <button class="cfn-btn cfn-btn-sm" id="cfn-float-settings" type="button">Settings</button>
           </div>
@@ -317,6 +318,10 @@ export async function mountFloatingPanel({ themeController }) {
 
     root.querySelector("#cfn-float-analytics")?.addEventListener("click", () => {
       sendBackground("CFN_OPEN_DASHBOARD", { hash: "warroom" }).catch(() => {});
+    });
+
+    root.querySelector("#cfn-float-practice")?.addEventListener("click", () => {
+      sendBackground("CFN_OPEN_DASHBOARD", { hash: "practice" }).catch(() => {});
     });
 
     root.querySelector("#cfn-float-calendar")?.addEventListener("click", () => {

@@ -763,3 +763,209 @@ export function compareProfiles(primaryAnalysis, primaryStreak, secondaryAnalysi
     tagComparison,
   };
 }
+
+/**
+ * Identify live Codeforces rounds (`phase === "CODING"` or start <= now < end).
+ */
+export function findActiveLiveContests(
+  contests = [],
+  nowSec = Math.floor(Date.now() / 1000)
+) {
+  return (Array.isArray(contests) ? contests : []).filter((c) => {
+    if (!c) return false;
+    if (c.phase === "CODING") return true;
+    if (typeof c.startTimeSeconds === "number" && c.startTimeSeconds > 0) {
+      const endSec = c.startTimeSeconds + (c.durationSeconds || 7200);
+      return nowSec >= c.startTimeSeconds && nowSec < endSec;
+    }
+    return false;
+  });
+}
+
+export function isContestLiveNow(
+  contests = [],
+  contestId = null,
+  nowSec = Math.floor(Date.now() / 1000)
+) {
+  const active = findActiveLiveContests(contests, nowSec);
+  if (contestId === null || contestId === undefined) {
+    return active[0] || null;
+  }
+  const cid = Number(contestId);
+  return active.find((c) => Number(c.id) === cid) || null;
+}
+
+/**
+ * Build an automatic per-contest upsolve queue from participated rounds, separating
+ * attempted-but-failed problems from unreached problems in those rounds.
+ */
+export function buildUpsolveQueue({
+  ratingHistory = [],
+  submissions = [],
+  problemset = [],
+  contestList = [],
+  ignoredMap = {},
+  nowSec = Math.floor(Date.now() / 1000),
+} = {}) {
+  const liveContestIds = new Set(
+    findActiveLiveContests(contestList, nowSec).map((c) => Number(c.id))
+  );
+  const contestMetaMap = new Map();
+  for (const c of Array.isArray(contestList) ? contestList : []) {
+    if (c && typeof c.id === "number") contestMetaMap.set(c.id, c);
+  }
+  for (const r of Array.isArray(ratingHistory) ? ratingHistory : []) {
+    if (r && typeof r.contestId === "number" && !contestMetaMap.has(r.contestId)) {
+      contestMetaMap.set(r.contestId, {
+        id: r.contestId,
+        name: r.contestName || `Contest #${r.contestId}`,
+        startTimeSeconds: r.ratingUpdateTimeSeconds || null,
+        phase: "FINISHED",
+      });
+    }
+  }
+
+  const participatedContests = new Set();
+  for (const r of Array.isArray(ratingHistory) ? ratingHistory : []) {
+    if (typeof r?.contestId === "number" && !liveContestIds.has(r.contestId)) {
+      participatedContests.add(r.contestId);
+    }
+  }
+
+  const solvedKeys = new Set();
+  const attemptsByKey = new Map();
+  const subsByContestProblem = new Map();
+
+  for (const raw of Array.isArray(submissions) ? submissions : []) {
+    const sub = normalizeSubmission(raw);
+    if (!sub) continue;
+    const pKey = getProblemKey(sub.problem);
+    const cid = sub.problem.contestId;
+
+    if (typeof cid === "number" && cid > 0 && cid < 100000 && !liveContestIds.has(cid)) {
+      participatedContests.add(cid);
+    }
+
+    if (sub.verdict === "OK") {
+      solvedKeys.add(pKey);
+    } else {
+      const prev = attemptsByKey.get(pKey) || { count: 0, lastVerdict: sub.verdict, lastTime: 0 };
+      prev.count += 1;
+      if (sub.creationTimeSeconds >= prev.lastTime) {
+        prev.lastTime = sub.creationTimeSeconds;
+        prev.lastVerdict = sub.verdict;
+      }
+      attemptsByKey.set(pKey, prev);
+    }
+
+    if (typeof cid === "number" && cid > 0 && cid < 100000 && !subsByContestProblem.has(pKey)) {
+      subsByContestProblem.set(pKey, sub.problem);
+    }
+  }
+
+  const problemsByContest = new Map();
+  const ensureContestProb = (p) => {
+    if (!p || typeof p.contestId !== "number" || !participatedContests.has(p.contestId)) return;
+    if (!problemsByContest.has(p.contestId)) {
+      problemsByContest.set(p.contestId, new Map());
+    }
+    const key = getProblemKey(p);
+    if (!problemsByContest.get(p.contestId).has(key)) {
+      problemsByContest.get(p.contestId).set(key, p);
+    }
+  };
+
+  for (const rawP of Array.isArray(problemset) ? problemset : []) {
+    const np = normalizeProblem(rawP);
+    if (np) ensureContestProb(np);
+  }
+  for (const p of subsByContestProblem.values()) {
+    ensureContestProb(p);
+  }
+
+  const contestCards = [];
+  const allItems = [];
+
+  for (const cid of participatedContests) {
+    const probMap = problemsByContest.get(cid);
+    if (!probMap || probMap.size === 0) continue;
+
+    const sortedProbs = Array.from(probMap.values()).sort((a, b) =>
+      String(a.index || "").localeCompare(String(b.index || ""), undefined, { numeric: true })
+    );
+
+    const meta = contestMetaMap.get(cid);
+    const contestName = meta?.name || `Contest #${cid}`;
+    const startTimeSeconds = meta?.startTimeSeconds || null;
+
+    let solvedInRound = 0;
+    let attemptedFailedCount = 0;
+    let unreachedCount = 0;
+    const roundQueue = [];
+
+    for (const p of sortedProbs) {
+      const key = getProblemKey(p);
+      if (solvedKeys.has(key)) {
+        solvedInRound += 1;
+        continue;
+      }
+      if (ignoredMap && ignoredMap[key]) {
+        continue;
+      }
+      const attempt = attemptsByKey.get(key);
+      const status = attempt ? "attempted_failed" : "unreached";
+      if (status === "attempted_failed") attemptedFailedCount += 1;
+      else unreachedCount += 1;
+
+      const item = {
+        key,
+        contestId: cid,
+        contestName,
+        contestTimeSeconds: startTimeSeconds,
+        index: p.index,
+        name: p.name,
+        rating: p.rating,
+        tags: p.tags || [],
+        status,
+        wrongAttempts: attempt ? attempt.count : 0,
+        lastVerdict: attempt ? formatVerdictLabel(attempt.lastVerdict) : "Unreached",
+        url: getProblemUrl(p),
+      };
+      roundQueue.push(item);
+      allItems.push(item);
+    }
+
+    if (roundQueue.length > 0) {
+      contestCards.push({
+        contestId: cid,
+        contestName,
+        startTimeSeconds,
+        solvedInRound,
+        totalInRound: sortedProbs.length,
+        attemptedFailedCount,
+        unreachedCount,
+        problems: roundQueue,
+      });
+    }
+  }
+
+  contestCards.sort(
+    (a, b) => (b.startTimeSeconds || 0) - (a.startTimeSeconds || 0) || b.contestId - a.contestId
+  );
+
+  allItems.sort((a, b) => {
+    if (a.status !== b.status) return a.status === "attempted_failed" ? -1 : 1;
+    return (b.contestTimeSeconds || 0) - (a.contestTimeSeconds || 0) || b.contestId - a.contestId;
+  });
+
+  return {
+    contests: contestCards,
+    items: allItems,
+    summary: {
+      totalContests: contestCards.length,
+      totalItems: allItems.length,
+      attemptedFailedCount: allItems.filter((i) => i.status === "attempted_failed").length,
+      unreachedCount: allItems.filter((i) => i.status === "unreached").length,
+    },
+  };
+}

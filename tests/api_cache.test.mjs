@@ -3,9 +3,17 @@ import assert from "node:assert/strict";
 import { CodeforcesApiError, createCodeforcesClient } from "../extension/js/shared/api.js";
 import {
   CACHE_PREFIX,
+  NOTES_PREFIX,
   SETTINGS_KEY,
+  exportExtensionBackup,
   getCachedEntry,
+  importExtensionBackup,
+  loadNotifiedContests,
+  loadProblemNote,
+  loadSettings,
   makeCacheKey,
+  markContestNotified,
+  saveProblemNote,
   saveSettings,
   setCachedEntry,
 } from "../extension/js/shared/storage.js";
@@ -246,4 +254,56 @@ test("evicts oldest cache entries on quota error while preserving settings", asy
   const fresh = await getCachedEntry(makeCacheKey("user_info", "fresh"), storage, 3000);
   assert.equal(fresh.data.payload.length, 220);
   assert.ok(Array.from(storage.map.keys()).some((k) => k.startsWith(CACHE_PREFIX)));
+});
+
+test("exports and restores backup JSON including notes while preserving cache isolation", async () => {
+  const srcStorage = createMemoryStorage();
+  await saveSettings(
+    {
+      handle: "Benq",
+      dailyGoal: 4,
+      themeMode: "light",
+      contestRemindersEnabled: false,
+      contestReminderMinutes: 60,
+      problemLists: ["To Upsolve", "Graphs Pack"],
+      bookmarks: { "1950-A": { key: "1950-A", contestId: 1950, index: "A", name: "Test", lists: ["Graphs Pack"] } },
+      upsolveIgnored: { "1950-B": true },
+    },
+    srcStorage
+  );
+  await saveProblemNote("1950-A", "Use greedy prefix scan.", srcStorage);
+  await setCachedEntry(makeCacheKey("user_info", "benq"), { handle: "Benq" }, 60000, srcStorage, 5000);
+
+  const backup = await exportExtensionBackup(srcStorage, new Date("2026-12-31T00:00:00Z"));
+  assert.equal(backup.app, "CF-NEXUS");
+  assert.equal(backup.notes["1950-A"], "Use greedy prefix scan.");
+  assert.equal(backup.settings.handle, "Benq");
+  assert.equal(backup.settings.contestReminderMinutes, 60);
+
+  const destStorage = createMemoryStorage();
+  await saveProblemNote("old-999", "Stale note to clear in replace mode", destStorage);
+  const imported = await importExtensionBackup(JSON.stringify(backup), destStorage, { mode: "replace" });
+  assert.equal(imported.importedNotesCount, 1);
+
+  const restoredSettings = await loadSettings(destStorage);
+  assert.equal(restoredSettings.handle, "Benq");
+  assert.equal(restoredSettings.themeMode, "light");
+  assert.equal(restoredSettings.contestRemindersEnabled, false);
+  assert.equal(restoredSettings.upsolveIgnored["1950-B"], true);
+  assert.equal(await loadProblemNote("1950-A", destStorage), "Use greedy prefix scan.");
+  assert.equal(await loadProblemNote("old-999", destStorage), "");
+  assert.equal(destStorage.map.has(NOTES_PREFIX + "old-999"), false);
+
+  await assert.rejects(() => importExtensionBackup("{not valid json", destStorage), /Invalid JSON/);
+});
+
+test("tracks notified contest IDs and prunes expired notification markers", async () => {
+  const storage = createMemoryStorage();
+  const nowMs = 1_800_000_000_000;
+  await storage.set({ cfn_notified_contests_v1: { "100": nowMs - 20 * 86400_000 } });
+  const map = await markContestNotified(2100, storage, nowMs);
+  assert.equal(map["100"], undefined);
+  assert.equal(map["2100"], nowMs);
+  const reloaded = await loadNotifiedContests(storage, nowMs);
+  assert.equal(reloaded["2100"], nowMs);
 });
